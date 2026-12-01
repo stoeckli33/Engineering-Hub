@@ -1,0 +1,54 @@
+# Abhängigkeiten, Build-Ausgaben und Testberichte
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Caches, temporäre Dateien und Logs
+.cache/
+.vite/
+.npm/
+.eslintcache
+.parcel-cache/
+.turbo/
+tmp/
+temp/
+*.tmp
+*.swp
+*~
+*.log
+
+# Betriebssystem und lokale VS-Code-Einstellungen
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.vscode/
+*.code-workspace
+
+# Umgebungsvariablen und Zugangsdaten
+.env
+.env.*
+.envrc
+.npmrc.local
+*.local
+credentials.json
+secrets.json
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Vertrauliche Dokumente und lokale Projektdaten
+private/
+confidential/
+data/local/
+*.local.*
+*.sqlite
+*.sqlite3
+*.db
+
+# Vorlagen dürfen auch neben lokalen Varianten versioniert werden.
+!.env.example
