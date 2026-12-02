@@ -1,0 +1,133 @@
+.pump-stack {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.pump-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.pump-stack :where(.input-section) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.pump-stack :where(.input-section) > legend {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.pump-stack :where(.input-section) > :where(p, .pump-stack) {
+  grid-column: 1 / -1;
+  margin-block: var(--space-2);
+}
+
+.pump-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pump-actions:has(> .select-field) {
+  align-items: end;
+}
+
+.pump-quantity-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: repeat(4, auto);
+  column-gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* Share the rows for labels, controls and their feedback, including unit selectors. */
+:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) {
+  row-gap: var(--space-1);
+}
+
+:is(.pump-stack .input-section, .pump-form-row) > :is(.input-field, .select-field, .pump-quantity-controls, .pump-form-action),
+.pump-quantity-controls > :is(.input-field, .select-field) {
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-content: stretch;
+  align-self: stretch;
+  row-gap: inherit;
+}
+
+.pump-form-action {
+  display: grid;
+}
+
+:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-label {
+  grid-row: 1;
+  overflow-wrap: anywhere;
+}
+
+:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-control,
+.pump-form-action > .button {
+  grid-row: 2;
+}
+
+:is(.pump-stack .input-section, .pump-form-row) :is(.input-field, .select-field) > .field-control:is([type='checkbox'], [type='radio']) {
+  align-self: center;
+}
+
+:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-description {
+  grid-row: 3;
+}
+
+:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-error {
+  grid-row: 4;
+}
+
+.pump-form-action > .button {
+  justify-self: start;
+}
+
+.pump-disclosure {
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+
+.pump-disclosure > summary {
+  cursor: pointer;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.pump-disclosure[open] > :not(summary) {
+  margin-block-start: var(--space-4);
+}
+
+.pump-editor-summary {
+  padding-inline-start: var(--space-2);
+}
+
+.pump-status {
+  display: inline-block;
+  justify-self: start;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-weight: 650;
+}
+
+.pump-status[data-severity='ok'] { color: var(--color-success); }
+.pump-status:is([data-severity='warning'], [data-severity='missing']) { color: var(--color-warning); }
+.pump-status[data-severity='critical'] { color: var(--color-critical); }
+.pump-status[data-severity='error'] { color: var(--color-error); }
+
+.pump-status-list {
+  margin-block: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.pump-trace {
+  overflow-wrap: anywhere;
+}

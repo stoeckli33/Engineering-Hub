@@ -1,4 +1,5 @@
 import { PumpSizingPage } from '../modules/pump-sizing/PumpSizingPage';
+import { pumpEngineering } from '../modules/pump-engineering/registry';
 import type { CategoryEntry, RegistryEntry } from './toolRegistryTypes';
 
 export const toolRegistry: CategoryEntry = {
@@ -18,6 +19,7 @@ export const toolRegistry: CategoryEntry = {
       icon: '≈',
       path: '/pumpentechnik',
       children: [
+        pumpEngineering,
         {
           kind: 'category',
           id: 'pump-selection',

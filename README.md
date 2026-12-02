@@ -17,7 +17,7 @@ Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bün
 
 | Bereich | Geplanter Einsatz |
 | --- | --- |
-| Pumpentechnik | Pumpenauslegung und Vergleich von Pumpenkennlinien |
+| Pumpentechnik | Hydraulische Anlagenberechnung, Pumpenauslegung und Kennlinienvergleich |
 | Plant Guide | Beleuchtungsberechnungen für Pflanzenvitrinen |
 | Maschinenbau | Technische Berechnungen für Anwendungen im Maschinenbau |
 | Dateianalyse | Auswertung von PDF-, Excel- und weiteren Dateien |
@@ -96,4 +96,6 @@ Der Vite-Build verwendet relative Asset-Pfade. Die spätere Veröffentlichung ü
 
 ## Aktueller Entwicklungsstatus
 
-Die Pumpenauslegung dient als Beispiel für ein registriertes Anwendungsmodul. Weitere geplante Tools können bereits im Register stehen und ihren Entwicklungsstatus auf einer gemeinsamen Anwendungsseite anzeigen. Fachliche Berechnungen, Dateiverarbeitung, Speicherung, Offline-Unterstützung und Veröffentlichung gehören zu den kommenden Entwicklungsphasen.
+Pump Engineering bietet eine Projektübersicht und eine stationäre hydraulische Anlagenberechnung für einen seriellen Anlagenpfad. Medium, Randbedingungen, Rohrabschnitte und Einbauten gehen in die Bilanz ein. Die Ergebnisse weisen Förderhöhe, Verlustanteile, Warnungen und Rechenwege aus. Die Formeln der Anlagenberechnung sind anhand der TU-Graz- und KSB-Unterlagen geprüft. Referenztests decken die stationären Teile ausgewählter Beispiele ab. Die weiteren Pumpenmodule und die vollständige Validierung aller 19 Übungen folgen in späteren Phasen. [Technische Roadmap für Pump Engineering](docs/pump-engineering-roadmap.md)
+
+Dateiverarbeitung, dauerhafte Speicherung, Offline-Unterstützung und Veröffentlichung gehören zum weiteren Ausbau von Engineering-Hub.

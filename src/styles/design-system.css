@@ -2,27 +2,29 @@
   font-family: "Segoe UI", system-ui, sans-serif;
   color: var(--color-text);
   background: var(--color-background);
+  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 
-  --color-text: #18283c;
-  --color-text-secondary: #4e6074;
-  --color-background: #f4f6f8;
+  --color-text: #000;
+  --color-text-secondary: #484848;
+  --color-background: #fff;
   --color-surface: #fff;
-  --color-border: #dce3eb;
-  --color-border-strong: #b3c2d3;
-  --color-accent: #164b8c;
-  --color-accent-hover: #103d76;
-  --color-accent-soft: #eaf2fc;
-  --color-accent-border: #b9d0ed;
-  --color-focus: #1369c1;
-  --color-hero: #142b48;
-  --color-hero-shade: #204367;
-  --color-hero-text: #fff;
-  --color-hero-secondary: #d4e2f2;
+  --color-border: #d8d8d8;
+  --color-border-strong: #737373;
+  --color-accent: #161616;
+  --color-accent-hover: #3d3d3d;
+  --color-accent-soft: #f1f1f1;
+  --color-accent-border: #8a8a8a;
+  --color-focus: #161616;
+  --color-hero: #fff;
+  --color-hero-shade: #f4f4f4;
+  --color-hero-grid: rgb(0 0 0 / 8%);
   --color-warning: #754700;
   --color-warning-soft: #fff4db;
   --color-warning-border: #e9ca84;
+  --color-success: #22643e;
+  --color-critical: #9c4200;
   --color-error: #962a37;
 
   --space-1: 0.25rem;
@@ -37,10 +39,36 @@
   --radius-medium: 0.625rem;
   --radius-large: 0.875rem;
   --radius-pill: 100vmax;
-  --shadow-card: 0 2px 4px rgb(20 43 72 / 4%);
-  --shadow-raised: 0 9px 22px rgb(20 43 72 / 9%);
+  --shadow-card: 0 2px 4px rgb(0 0 0 / 4%);
+  --shadow-raised: 0 9px 22px rgb(0 0 0 / 9%);
   --content-width: 76rem;
   --page-gutter: clamp(1rem, 4vw, 3rem);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-text: #f3e7d0;
+  --color-text-secondary: #cab99d;
+  --color-background: #000;
+  --color-surface: #100e0b;
+  --color-border: #3b3328;
+  --color-border-strong: #88785f;
+  --color-accent: #efdcba;
+  --color-accent-hover: #fff1d5;
+  --color-accent-soft: #262016;
+  --color-accent-border: #a6977e;
+  --color-focus: #f3e7d0;
+  --color-hero: #000;
+  --color-hero-shade: #211a12;
+  --color-hero-grid: rgb(243 231 208 / 12%);
+  --color-warning: #f0cf8a;
+  --color-warning-soft: #271c0e;
+  --color-warning-border: #93703a;
+  --color-success: #a4d9b5;
+  --color-critical: #ffbd8a;
+  --color-error: #ffaaa8;
+  --shadow-card: 0 2px 4px rgb(0 0 0 / 24%);
+  --shadow-raised: 0 9px 22px rgb(0 0 0 / 48%);
 }
 
 *, *::before, *::after {
@@ -73,8 +101,8 @@ button, input, select, textarea {
 }
 
 ::selection {
-  color: var(--color-text);
-  background: var(--color-accent-border);
+  color: var(--color-background);
+  background: var(--color-accent);
 }
 
 .page-layout {
@@ -115,10 +143,26 @@ button, input, select, textarea {
 .site-header__inner {
   display: flex;
   min-block-size: 4.5rem;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding-block: var(--space-2);
+}
+
+.site-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.button.theme-toggle {
+  padding-inline: var(--space-3);
+  font-size: 0.875rem;
+  line-height: 1.25;
 }
 
 .site-brand {
@@ -139,8 +183,8 @@ button, input, select, textarea {
   flex: none;
   place-items: center;
   border-radius: var(--radius-small);
-  background: var(--color-hero);
-  color: var(--color-hero-text);
+  background: var(--color-accent);
+  color: var(--color-background);
   font-size: 1.125rem;
   line-height: 1;
 }
@@ -155,7 +199,7 @@ button, input, select, textarea {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-medium);
   color: var(--color-text);
   cursor: pointer;
@@ -292,15 +336,15 @@ button, input, select, textarea {
 
 .page-header.is-overview {
   padding: clamp(1.375rem, 5vw, 3.5rem);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
   background-color: var(--color-hero);
   background-image:
     linear-gradient(105deg, var(--color-hero) 36%, transparent),
-    linear-gradient(to right, rgb(255 255 255 / 8%) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 8%) 1px, transparent 1px),
+    linear-gradient(to right, var(--color-hero-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-hero-grid) 1px, transparent 1px),
     linear-gradient(115deg, var(--color-hero), var(--color-hero-shade));
   background-size: auto, 2rem 2rem, 2rem 2rem, auto;
-  color: var(--color-hero-text);
 }
 
 .page-title {
@@ -316,10 +360,6 @@ button, input, select, textarea {
   max-inline-size: 65ch;
   color: var(--color-text-secondary);
   font-size: clamp(1rem, 1.55vw, 1.125rem);
-}
-
-.page-header.is-overview .page-description {
-  color: var(--color-hero-secondary);
 }
 
 .overview-grid {

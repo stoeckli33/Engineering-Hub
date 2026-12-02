@@ -1,18 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router';
+import { Button } from '../components/Button';
 import { PageHeading, PageLayout } from '../components/PageLayout';
 import { OverviewPage } from '../pages/OverviewPage';
 import { ToolPage } from '../pages/ToolPage';
 import { Breadcrumbs, Navigation } from './Navigation';
+import { selectTheme, type Theme } from './theme';
 import { registryRoutes, toolRegistry } from './toolRegistry';
 import type { CategoryEntry, RegistryEntry } from './toolRegistryTypes';
 
 interface RegistryPageProps {
   entry?: RegistryEntry;
   ancestors?: readonly CategoryEntry[];
+  themeToggle: ReactNode;
 }
 
-function RegistryPage({ entry, ancestors = [] }: RegistryPageProps) {
+function RegistryPage({ entry, ancestors = [], themeToggle }: RegistryPageProps) {
   const { pathname } = useLocation();
   const title = entry?.title ?? 'Seite nicht gefunden';
 
@@ -30,7 +33,10 @@ function RegistryPage({ entry, ancestors = [] }: RegistryPageProps) {
               <span className="site-brand__mark" aria-hidden="true">{toolRegistry.icon}</span>
               {toolRegistry.title}
             </Link>
-            <Navigation root={toolRegistry} />
+            <div className="site-header__actions">
+              {themeToggle}
+              <Navigation root={toolRegistry} />
+            </div>
           </div>
         </header>
       )}
@@ -61,13 +67,28 @@ function RegistryContent({ entry }: Pick<RegistryPageProps, 'entry'>) {
     : <ToolPage title={entry.title} description={entry.description} status={entry.status} />;
 }
 
-export function App() {
+export function App({ initialTheme = 'light' }: { initialTheme?: Theme }) {
+  const [theme, setTheme] = useState(initialTheme);
+  const dark = theme === 'dark';
+
+  function toggleTheme() {
+    const next = dark ? 'light' : 'dark';
+    selectTheme(next);
+    setTheme(next);
+  }
+
+  const themeToggle = (
+    <Button variant="secondary" className="theme-toggle" aria-pressed={dark} onClick={toggleTheme}>
+      Dunkelmodus
+    </Button>
+  );
+
   return (
     <Routes>
       {registryRoutes.map(({ entry, ancestors }) => (
-        <Route key={entry.id} path={entry.path} element={<RegistryPage entry={entry} ancestors={ancestors} />} />
+        <Route key={entry.id} path={entry.path} element={<RegistryPage entry={entry} ancestors={ancestors} themeToggle={themeToggle} />} />
       ))}
-      <Route path="*" element={<RegistryPage />} />
+      <Route path="*" element={<RegistryPage themeToggle={themeToggle} />} />
     </Routes>
   );
 }
