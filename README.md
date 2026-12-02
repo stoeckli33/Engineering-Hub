@@ -1,10 +1,10 @@
 # Engineering-Hub
 
-Engineering-Hub ist als modulare, öffentlich zugängliche Web-App für technische und wissenschaftliche Anwendungen geplant.
+Engineering-Hub ist eine modulare Web-App für technische und wissenschaftliche Anwendungen. Das Grundgerüst umfasst das Dashboard, die Kategorienavigation, Anwendungsseiten und gemeinsame UI-Komponenten.
 
 ## Zielsetzung
 
-Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bündeln. Eigenständige Module sollen sich schrittweise ergänzen lassen und gemeinsame Komponenten für Eingabe, Darstellung und lokalef Speicherung nutzen.
+Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bündeln. Eigenständige Module lassen sich schrittweise ergänzen und nutzen gemeinsame Komponenten für Eingabe und Darstellung. Lokale Speicherung ist geplant.
 
 ## Geplante Funktionen
 
@@ -18,50 +18,61 @@ Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bün
 | Bereich | Geplanter Einsatz |
 | --- | --- |
 | Pumpentechnik | Pumpenauslegung und Vergleich von Pumpenkennlinien |
-| Pflanzenvitrine | Beleuchtungsberechnungen für Pflanzenvitrinen |
+| Plant Guide | Beleuchtungsberechnungen für Pflanzenvitrinen |
 | Maschinenbau | Technische Berechnungen für Anwendungen im Maschinenbau |
 | Dateianalyse | Auswertung von PDF-, Excel- und weiteren Dateien |
 | Datenvisualisierung | Interaktive Diagramme und Datenvergleiche |
 
 ## Technologie-Stack
 
-| Einsatz | Geplante Technologie |
+| Einsatz | Technologie | Stand |
+| --- | --- | --- |
+| Benutzeroberfläche | React, TypeScript und CSS | Eingerichtet |
+| Entwicklung und Build | Node.js, npm und Vite | Eingerichtet |
+| Navigation | React Router mit Hash-Routing | Eingerichtet |
+| Automatisierte Tests | Vitest | Eingerichtet |
+| Interaktive Diagramme | Plotly.js | Geplant |
+| Lokale Datenspeicherung | IndexedDB | Geplant |
+| Offline-Nutzung | Progressive Web App (PWA) | Geplant |
+| Veröffentlichung | GitHub Pages | Geplant |
+
+## Architektur
+
+Das zentrale, typisierte Tool-Register bildet die Hierarchie der Kategorien, Unterkategorien und Anwendungen ab. Einträge beschreiben ID, Titel, Beschreibung, Symbol und Pfad. `category` verweist auf die ID der übergeordneten Kategorie. Kategorien können untergeordnete Einträge enthalten, Tools können ein Anwendungsmodul referenzieren. Routing, Navigation und Karten verwenden dieselben Registerdaten. Beim Hash-Routing steht der Pfad hinter `#` in der URL, damit sich auch tiefe Links auf einem statischen Host öffnen lassen. [Tool-Register](src/app/toolRegistry.ts)
+
+`OverviewPage` rendert das Dashboard und jede weitere Übersicht aus den übergebenen Einträgen. Die Kartenzahl folgt der Eintragsliste und hängt weder von der Kategorie noch von der Hierarchieebene ab.
+
+`ToolPage` stellt das gemeinsame Layout für Anwendungen bereit. Über `slots` können Module Eingaben, Einstellungen, Ergebnisse, Diagramme, Tabellen, Formeln, Warnungen, Quellen sowie Import und Export als React-Inhalte übergeben. Die Seite zeigt die belegten Bereiche an. Zusätzliche individuelle Inhalte lassen sich als `children` einfügen.
+
+| Pfad | Verantwortung |
 | --- | --- |
-| Benutzeroberfläche | React, TypeScript und CSS |
-| Entwicklung und Build | Node.js, npm und Vite |
-| Interaktive Diagramme | Plotly.js |
-| Lokale Datenspeicherung | IndexedDB |
-| Offline-Nutzung | Progressive Web App (PWA) |
-| Automatisierte Tests | Vitest |
-| Veröffentlichung | GitHub Pages |
+| `src/main.tsx` | Browser-Einstieg mit Hash-Router |
+| `src/app/` | Tool-Register, Routen und Navigation |
+| `src/pages/` | `OverviewPage` und `ToolPage` |
+| `src/components/` | Gemeinsame Karten, Formularfelder, Ergebnis- und Darstellungsbausteine sowie Seitenlayout |
+| `src/styles/design-system.css` | Gemeinsame Designwerte und Komponentenstile |
+| `src/modules/` | Eigenständige Anwendungsoberflächen und Moduldateien |
 
-## Geplante modulare Ordnerstruktur
+Jede implementierte Anwendung erhält einen eigenen Ordner unter `src/modules/`. Ergänze dort bei Bedarf getrennte Dateien für Oberfläche, Berechnung, Typen, Validierung, Referenzdaten und Tests. Wiederverwendbare Physikfunktionen und Einheitenumrechnungen können zentral bereitgestellt werden. Die verbindlichen Regeln für Änderungen stehen in [AGENTS.md](AGENTS.md).
 
-```text
-Engineering-Hub/
-├── public/                    # Statische Dateien und PWA-Manifest
-├── src/
-│   ├── app/                   # Einstieg und Navigation
-│   ├── modules/
-│   │   ├── pumps/             # Pumpentechnik
-│   │   ├── plant-lighting/    # Beleuchtung für Pflanzenvitrinen
-│   │   ├── mechanical/       # Maschinenbau
-│   │   ├── file-analysis/     # Dateianalyse
-│   │   └── visualization/    # Diagramme und Datenvergleiche
-│   └── shared/                # Gemeinsame Komponenten und Datenzugriff
-└── tests/                     # Modulübergreifende Tests
-```
+## Register erweitern
+
+1. Ergänze einen Eintrag mit `kind: 'category'` in `children` des Dashboards oder einer bestehenden Kategorie. Trage unter `category` die ID des übergeordneten Eintrags ein. Vergib eine eindeutige ID und einen eindeutigen Pfad unter dem Pfad der übergeordneten Kategorie. Ergänze Titel, Beschreibung, Symbol und eine `children`-Liste. Der Entwicklungsstatus ist für Kategorien optional.
+2. Lege für ein neues Tool einen eigenen Ordner unter `src/modules/` an. Exportiere eine React-Komponente mit `ToolModuleProps`, verwende `ToolPage` und übergib die benötigten Inhalte. Setze im zugehörigen Eintrag `kind: 'tool'`, `status` und `module`. Ein Eintrag mit `status: 'planned'` kann vorab ohne `module` angelegt werden. Die Statuswerte `in-development` und `available` setzen ein Modul voraus. [Beispiel Pumpenauslegung](src/modules/pump-sizing/PumpSizingPage.tsx)
+3. Prüfe, ob Navigation, Übersichtskarte und Direktaufruf zum neuen Eintrag führen. Führe die automatisierten Tests, die Typprüfung und den Produktions-Build aus.
 
 ## Installation und lokale Entwicklung
 
-Für die Initialisierungsphase genügt Git. Die npm-Befehle werden verfügbar, sobald das Vite-Grundgerüst und die Paketkonfiguration angelegt sind. Dafür sind Node.js und npm vorgesehen.
+Verwende Node.js 22 ab Version 22.12 oder Node.js 24 und neuer. Installiere die Abhängigkeiten mit `npm ci`. Starte anschliessend den Entwicklungsserver mit `npm run dev`.
 
-| Geplanter Befehl | Zweck |
+| Befehl | Zweck |
 | --- | --- |
 | `npm ci` | Abhängigkeiten aus der Paket-Lockdatei installieren |
 | `npm run dev` | Lokalen Entwicklungsserver starten |
 | `npm test` | Automatisierte Tests mit Vitest ausführen |
-| `npm run build` | Statischen Build erzeugen |
+| `npm run typecheck` | TypeScript-Typen prüfen |
+| `npm run build` | Statischen Produktions-Build in `dist/` erzeugen |
+| `npm run preview` | Produktions-Build lokal ansehen |
 
 ## Offline-Funktionalität
 
@@ -73,16 +84,16 @@ IndexedDB soll Eingaben, Einstellungen und ausgewählte Ergebnisse im jeweiligen
 
 ## Geplante Veröffentlichung über GitHub Pages
 
-Der statische Vite-Build soll später über GitHub Pages bereitgestellt werden. Dazu soll der Vite-Basispfad für die Zieladresse konfiguriert und der Build per GitHub Actions veröffentlicht werden.
+Der Vite-Build verwendet relative Asset-Pfade. Die spätere Veröffentlichung über GitHub Pages soll per GitHub Actions erfolgen.
 
 ## Entwicklungsroadmap
 
 1. Git-Repository und Projektdokumentation initialisieren.
-2. Vite-, React- und TypeScript-Grundgerüst mit Vitest einrichten.
+2. Vite-, React- und TypeScript-Grundgerüst mit Vitest, Tool-Register, Navigation und gemeinsamen Seitenkomponenten einrichten.
 3. Erste Berechnungsmodule mit Testfällen und Diagrammen entwickeln.
 4. Dateianalyse, lokale Speicherung und Offline-Nutzung umsetzen.
 5. Den statischen Build über GitHub Pages veröffentlichen.
 
 ## Aktueller Entwicklungsstatus
 
-Das Projekt befindet sich in der Initialisierungsphase. Vorhanden sind die Projektdokumentation und die Git-Regeln für zu ignorierende Dateien. Anwendungsgrundgerüst, Module, Tests, Offline-Unterstützung und Veröffentlichung sind geplant.
+Die Pumpenauslegung dient als Beispiel für ein registriertes Anwendungsmodul. Weitere geplante Tools können bereits im Register stehen und ihren Entwicklungsstatus auf einer gemeinsamen Anwendungsseite anzeigen. Fachliche Berechnungen, Dateiverarbeitung, Speicherung, Offline-Unterstützung und Veröffentlichung gehören zu den kommenden Entwicklungsphasen.
