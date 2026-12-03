@@ -34,6 +34,7 @@ export interface ToolModuleProps {
 export type ToolEntry = EntryDetails & {
   readonly kind: 'tool';
   readonly category: string;
+  readonly redirects?: readonly { from: RegistryPath; search: string }[];
 } & (
   | { readonly status: 'planned'; readonly module?: ComponentType<ToolModuleProps> }
   | { readonly status: Exclude<DevelopmentStatus, 'planned'>; readonly module: ComponentType<ToolModuleProps> }

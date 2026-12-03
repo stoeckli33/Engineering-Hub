@@ -59,7 +59,7 @@ describe('Anlagenberechnung nach dem Übungsskript', () => {
       pipes: [dischargePipe], resistance: { mode: 'sections', points: [], suctionPercent: 30 },
     });
 
-    expect(result?.outlet.absolutePressure).toBe(1e6);
+    expect(result?.outlet?.absolutePressure).toBe(1e6);
     expect(result?.velocityHead).toBe(0);
     expect(result?.pipes[0].lossHead).toBeCloseTo(5.83, 2);
     expect(result?.lossHead).toBeCloseTo(7.58, 2);

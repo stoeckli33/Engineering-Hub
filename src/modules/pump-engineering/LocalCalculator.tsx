@@ -3,6 +3,7 @@ import { SelectField } from '../../components/FormFields';
 import { FormulaBlock, ResultCard } from '../../components/ToolContent';
 import { localCalculations, localInputs, solveLocal, type LocalTarget, type LocalValues } from './localHydraulics';
 import { QuantityField } from './QuantityField';
+import { TraceMath } from './TraceMath';
 import { formatNumber } from './units';
 
 const targets = Object.keys(localCalculations) as LocalTarget[];
@@ -15,8 +16,9 @@ export function LocalCalculator() {
 
   return (
     <details className="pump-disclosure">
-      <summary>Einzelberechnung für einen Rohrabschnitt oder Einbau</summary>
+      <summary>Optionale Einzelberechnung für Rohr oder Einbau</summary>
       <div className="pump-stack">
+        <p className="pump-description">Berechne einen einzelnen Wert, etwa Geschwindigkeit, Durchmesser oder Verlustbeiwert. Die Werte werden separat eingegeben und ändern das Projekt nicht.</p>
         <SelectField label="Gesuchte lokale Grösse" value={target} onChange={(event) => setTarget(event.currentTarget.value as LocalTarget)}>
           {targets.map((key) => <option value={key} key={key}>{localCalculations[key].label}</option>)}
         </SelectField>
@@ -29,8 +31,8 @@ export function LocalCalculator() {
           <>
             <ResultCard label={definition.label} value={formatNumber(result.value)} unit={result.unit} />
             <FormulaBlock title="Berechnung / Rechenweg">
-              <p>{result.formula}</p>
-              <p>{result.substitution}</p>
+              <TraceMath value={result.formula} />
+              <TraceMath value={result.substitution} />
               <p>Runder Rohrquerschnitt. λ bezieht sich auf die Verlusthöhe des geraden Rohrs, ζ auf den Bezugsquerschnitt des Einbaus.</p>
             </FormulaBlock>
           </>

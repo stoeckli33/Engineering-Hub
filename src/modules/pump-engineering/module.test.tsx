@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
 import { solveLocal } from './localHydraulics';
 import { pumpEngineeringPath, projectOverviewPath, systemCalculationPath } from './paths';
+import { pumpTopics } from './topics';
 
 function renderRoute(path: string) {
   return renderToStaticMarkup(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
@@ -15,8 +16,7 @@ describe('Pump Engineering navigation and default project', () => {
 
     expect(overview).toContain(`href="${projectOverviewPath}"`);
     expect(overview).toContain(`href="${systemCalculationPath}"`);
-    expect(overview).toContain('Pumpenkennlinien und Betriebspunkt');
-    expect(overview).toContain('Geplant');
+    for (const { label } of pumpTopics) expect(overview).not.toContain(label);
   });
 
   it('shows the analytical example and its live inputs on the direct calculator link', () => {
@@ -25,6 +25,21 @@ describe('Pump Engineering navigation and default project', () => {
 
     expect(calculator).toContain('Rohrleitungsabschnitte');
     expect(calculator).toContain('Berechnung / Rechenweg');
+    expect(calculator).toContain('Förderhöhe über Volumenstrom');
+    expect(calculator).toContain('<mfrac>');
+    expect(calculator.indexOf('>Projektname</label>')).toBeLessThan(calculator.indexOf('>Berechnungsziel</legend>'));
+    expect(calculator.indexOf('>Berechnungsziel</legend>')).toBeLessThan(calculator.indexOf('>Gegebene Eingabeparameter</summary>'));
+    expect(calculator).toContain('Rohrnetzskizze');
+    expect(calculator).toContain('pump-target-result');
+    expect(calculator).toContain('>Zusätzliche Ergebnisse</summary>');
+    expect(calculator).toContain('role="math"');
+    for (const { id, label } of pumpTopics) {
+      if (id !== 'energie') expect(calculator).toContain(`<details id="pump-${id}" class="pump-disclosure pump-topic">`);
+      expect(calculator).toContain(label);
+    }
+    expect(calculator).toContain('<dt>ηₚ</dt><dd>Pumpenwirkungsgrad</dd>');
+    expect(calculator).not.toContain('<details class="formula-group"');
+    expect(calculator).not.toContain('Übungsaufgaben und Referenzberechnungen');
     expect(calculator).toContain('2.55');
     expect(project).toContain('2.55');
   });

@@ -8,6 +8,7 @@ const sectionLabels = {
   settings: 'Berechnungseinstellungen',
   results: 'Ergebnisse',
   charts: 'Diagramme',
+  advanced: 'Weitere Berechnungen',
   tables: 'Tabellen',
   formulas: 'Formeln und Berechnungswege',
   warnings: 'Warnungen und Plausibilitätsprüfungen',
@@ -26,17 +27,14 @@ interface ToolPageProps {
   status?: DevelopmentStatus;
   slots?: ToolPageSlots;
   children?: ReactNode;
+  sidebar?: ReactNode;
 }
 
-export function ToolPage({ title, description, status, slots, children }: ToolPageProps) {
+export function ToolPage({ title, description, status, slots, children, sidebar }: ToolPageProps) {
   const pageId = useId();
   const sections = Object.keys(sectionLabels) as Slot[];
 
-  return (
-    <div className="tool-page">
-      <PageHeading title={title} description={description} />
-      {status && <StatusBadge status={status} />}
-      {sections.map((slot) => {
+  const contents = sections.map((slot) => {
         const content = slots?.[slot];
         if (Children.toArray(content).length === 0) return null;
 
@@ -48,7 +46,13 @@ export function ToolPage({ title, description, status, slots, children }: ToolPa
             {content}
           </section>
         );
-      })}
+  });
+
+  return (
+    <div className="tool-page">
+      <PageHeading title={title} description={description} />
+      {status && <StatusBadge status={status} />}
+      {sidebar ? <div className="tool-columns"><div className="tool-sections">{contents}</div><aside>{sidebar}</aside></div> : contents}
       {children}
     </div>
   );

@@ -12,6 +12,7 @@ const TURBULENT_LIMIT = 4000;
 export interface AnalysisIssue {
   severity: 'missing' | 'warning' | 'critical' | 'error';
   message: string;
+  fields?: readonly string[];
 }
 
 export interface TraceStep {
@@ -74,8 +75,8 @@ export interface SystemResult {
   lossHead: number;
   pressureLoss: number;
   modelledLossHead?: number;
-  inlet: BoundaryResult;
-  outlet: BoundaryResult;
+  inlet?: BoundaryResult;
+  outlet?: BoundaryResult;
   pipes: PipeResult[];
   trace: TraceStep[];
 }
@@ -119,6 +120,7 @@ export function circularArea(diameter: number) {
 }
 
 export function colebrookFrictionFactor(reynolds: number, relativeRoughness: number) {
+  if (!isPositive(reynolds) || !isNonNegative(relativeRoughness) || relativeRoughness >= 1) return NaN;
   const roughnessTerm = relativeRoughness / 3.7;
   const reynoldsTerm = 2.51 / reynolds;
   const residual = (x: number) => x + 2 * Math.log10(roughnessTerm + reynoldsTerm * x);
@@ -127,6 +129,7 @@ export function colebrookFrictionFactor(reynolds: number, relativeRoughness: num
   let lower = 0;
   let upper = 1;
   while (residual(upper) < 0 && upper < 1024) upper *= 2;
+  if (residual(upper) < 0) return NaN;
 
   for (let iteration = 0; iteration < 60; iteration += 1) {
     const middle = (lower + upper) / 2;
@@ -138,6 +141,7 @@ export function colebrookFrictionFactor(reynolds: number, relativeRoughness: num
 }
 
 export function darcyFrictionFactor(reynolds: number, relativeRoughness: number): number | null {
+  if (!isNonNegative(reynolds) || !isNonNegative(relativeRoughness) || relativeRoughness >= 1) return NaN;
   if (reynolds === 0) return null;
   if (reynolds <= LAMINAR_LIMIT) return 64 / reynolds;
   if (reynolds >= TURBULENT_LIMIT) return colebrookFrictionFactor(reynolds, relativeRoughness);
@@ -148,8 +152,8 @@ export function darcyFrictionFactor(reynolds: number, relativeRoughness: number)
   return laminar + fraction * (turbulent - laminar);
 }
 
-function addIssue(issues: AnalysisIssue[], message: string, severity: AnalysisIssue['severity'] = 'error') {
-  issues.push({ severity, message });
+function addIssue(issues: AnalysisIssue[], message: string, severity: AnalysisIssue['severity'] = 'error', ...fields: string[]) {
+  issues.push(fields.length ? { severity, message, fields } : { severity, message });
 }
 
 function inputSeverity(value: number | undefined) {
@@ -172,21 +176,22 @@ interface CalculationContext {
   trace: TraceStep[];
 }
 
-function readBoundary(boundary: Boundary, label: string, flow: number, atmosphericPressure: number, pressureUnknown: boolean, issues: AnalysisIssue[]) {
+function readBoundary(boundary: Boundary, position: 'inlet' | 'outlet' | 'loop', flow: number, atmosphericPressure: number, pressureUnknown: boolean, issues: AnalysisIssue[]) {
+  const label = position === 'loop' ? 'Gemeinsamer Bilanzpunkt' : position === 'inlet' ? 'Eintritt' : 'Austritt';
   const atmospheric = boundary.kind === 'open-tank' || boundary.kind === 'free-jet';
   const usesArea = boundary.kind === 'pipe-section' || boundary.kind === 'free-jet';
   const { elevation, pressure, pressureReference, area } = boundary;
-  if (!isNumeric(elevation)) addIssue(issues, `${label}: gib die geodätische Höhe z ein.`, inputSeverity(elevation));
-  if (usesArea && !isPositive(area)) addIssue(issues, `${label}: der Strömungsquerschnitt A muss positiv sein.`, inputSeverity(area));
+  if (!isNumeric(elevation)) addIssue(issues, `${label}: gib die geodätische Höhe z ein.`, inputSeverity(elevation), `${position}.elevation`);
+  if (usesArea && !isPositive(area)) addIssue(issues, `${label}: gib einen positiven Strömungsquerschnitt A ein.`, inputSeverity(area), `${position}.area`);
   if (pressureUnknown && atmospheric) {
-    addIssue(issues, `${label}: der Druck ist durch die Atmosphäre vorgegeben. Wähle einen geschlossenen Behälter oder einen Rohrquerschnitt als Bilanzgrenze.`);
+    addIssue(issues, `${label}: der Druck ist durch die Atmosphäre vorgegeben. Wähle einen geschlossenen Behälter oder einen Rohrquerschnitt als Bilanzgrenze.`, 'error', `${position}.kind`);
   }
 
   let pressureAbsolute: number | undefined;
   if (atmospheric) pressureAbsolute = atmosphericPressure;
   else if (!pressureUnknown && isNumeric(pressure)) pressureAbsolute = absolutePressure(pressure, pressureReference, atmosphericPressure);
   if (!pressureUnknown && !isNonNegative(pressureAbsolute)) {
-    addIssue(issues, `${label}: gib einen Druck ein, der einen nichtnegativen Absolutdruck ergibt.`, inputSeverity(pressure));
+    addIssue(issues, `${label}: gib einen Druck ein, der einen nichtnegativen Absolutdruck ergibt.`, inputSeverity(pressure), `${position}.pressure`);
   }
   if (!isNumeric(elevation) || (usesArea && !isPositive(area))) return undefined;
 
@@ -197,16 +202,17 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
   const { issues, trace, flow, rhoG } = context;
   const { count, method, value, reference, referenceSize, outletArea } = fitting;
   const name = fitting.name.trim() || fitting.kind;
+  const field = `fitting.${fitting.id}`;
   if (!isPositive(count) || !Number.isSafeInteger(count)) {
-    addIssue(issues, `${name}: die Anzahl muss eine positive ganze Zahl sein.`, inputSeverity(count));
+    addIssue(issues, `${name}: die Anzahl muss eine positive ganze Zahl sein.`, inputSeverity(count), `${field}.count`);
     return undefined;
   }
   if (!isNonNegative(value)) {
-    addIssue(issues, `${name}: ein nichtnegativer Verlustwert oder Gütegrad ist erforderlich.`, inputSeverity(value));
+    addIssue(issues, `${name}: ein nichtnegativer Verlustwert oder Gütegrad ist erforderlich.`, inputSeverity(value), `${field}.value`);
     return undefined;
   }
   if (reference !== 'pipe' && !isPositive(referenceSize)) {
-    addIssue(issues, `${name}: der Bezugsdurchmesser oder -querschnitt muss positiv sein.`);
+    addIssue(issues, `${name}: gib einen positiven Bezugsdurchmesser oder -querschnitt ein.`, inputSeverity(fitting.referenceSize), `${field}.referenceSize`);
     return undefined;
   }
 
@@ -247,7 +253,8 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
       break;
     case 'diffuser': {
       if (value > 1 || !isPositive(outletArea) || outletArea <= area) {
-        addIssue(issues, `${name}: der Diffusor benötigt 0 ≤ ηᴅ ≤ 1 und einen Austrittsquerschnitt grösser als den Bezugsquerschnitt.`);
+        addIssue(issues, `${name}: der Diffusor benötigt 0 ≤ ηᴅ ≤ 1 und einen Austrittsquerschnitt grösser als den Bezugsquerschnitt.`, 'error',
+          ...(value > 1 ? [`${field}.value`] : []), ...(!isPositive(outletArea) || outletArea <= area ? [`${field}.outletArea`] : []));
         return undefined;
       }
       const outletVelocity = flow / outletArea;
@@ -283,8 +290,9 @@ function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResu
   const { flow, kinematicViscosity, rhoG, trace, issues } = context;
   const { diameter, length, roughness, frictionMode } = pipe;
   const name = pipe.name.trim() || pipe.id;
-  if (!isPositive(diameter)) addIssue(issues, `${name}: Rohrinnendurchmesser D muss positiv sein.`, inputSeverity(diameter));
-  if (!isNonNegative(length)) addIssue(issues, `${name}: die Rohrlänge L muss vorgegeben und nichtnegativ sein.`, inputSeverity(length));
+  const field = `pipe.${pipe.id}`;
+  if (!isPositive(diameter)) addIssue(issues, `${name}: gib einen positiven Rohrinnendurchmesser D ein.`, inputSeverity(diameter), `${field}.diameter`);
+  if (!isNonNegative(length)) addIssue(issues, `${name}: gib eine Rohrlänge L ab 0 ein.`, inputSeverity(length), `${field}.length`);
   if (!isPositive(diameter) || !isNonNegative(length)) return undefined;
 
   const area = circularArea(diameter);
@@ -300,15 +308,15 @@ function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResu
       : reynolds < TURBULENT_LIMIT ? 'transition' : 'turbulent';
   if (regime === 'transition') addIssue(issues, `${name}: Re liegt im Übergangsbereich ${LAMINAR_LIMIT} < Re < ${TURBULENT_LIMIT}. Automatische λ-Werte in diesem Bereich sind interpolierte Näherungen.`, 'warning');
   if (frictionMode === 'manual' && !isNonNegative(pipe.frictionFactor)) {
-    addIssue(issues, `${name}: bei manueller Rohrreibung ist λ ≥ 0 erforderlich.`, inputSeverity(pipe.frictionFactor));
+    addIssue(issues, `${name}: bei manueller Rohrreibung ist λ ≥ 0 erforderlich.`, inputSeverity(pipe.frictionFactor), `${field}.frictionFactor`);
     return undefined;
   }
   if (roughness !== undefined && (!isNonNegative(roughness) || roughness >= diameter)) {
-    addIssue(issues, `${name}: für eine angegebene Rauheit gilt 0 ≤ k < D.`);
+    addIssue(issues, `${name}: für eine angegebene Rauheit gilt 0 ≤ k < D.`, 'error', `${field}.roughness`);
     return undefined;
   }
   if (frictionMode === 'auto' && reynolds > LAMINAR_LIMIT && roughness === undefined) {
-    addIssue(issues, `${name}: für automatische Rohrreibung oberhalb von Re = ${LAMINAR_LIMIT} ist die Rauheit k erforderlich. Für ein hydraulisch glattes Rohr kann 0 eingegeben werden.`, 'missing');
+    addIssue(issues, `${name}: für automatische Rohrreibung oberhalb von Re = ${LAMINAR_LIMIT} ist die Rauheit k erforderlich. Für ein hydraulisch glattes Rohr kann 0 eingegeben werden.`, 'missing', `${field}.roughness`);
     return undefined;
   }
 
@@ -340,8 +348,11 @@ function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResu
   if (pipeZeta !== null) {
     addStep(trace, `${name} · Rohrverlustbeiwert`, 'ζᴿ = λ·L/D', `${n(frictionFactor!)} · ${n(length)} m / ${n(diameter)} m`, pipeZeta, '1', PIPE_SOURCE);
   }
-  const pipeLossSubstitution = pipeZeta === null ? 'v = 0 m/s' : `${n(pipeZeta)} · (${n(velocity)} m/s)² / (2 · ${GRAVITY} m/s²)`;
-  addStep(trace, `${name} · Rohrreibungsverlust`, 'Hᵥᴿ = ζᴿ·v²/(2·g)', pipeLossSubstitution, pipeLossHead, 'm', PIPE_SOURCE, 'Bei Stillstand ist der Reibungsverlust null.');
+  const laminarAuto = frictionMode === 'auto' && regime === 'laminar';
+  const pipeLossSubstitution = laminarAuto ? `32 · ${n(kinematicViscosity)} m²/s · ${n(length)} m · ${n(velocity)} m/s / (${GRAVITY} m/s² · (${n(diameter)} m)²)`
+    : pipeZeta === null ? 'v = 0 m/s' : `${n(pipeZeta)} · (${n(velocity)} m/s)² / (2 · ${GRAVITY} m/s²)`;
+  addStep(trace, `${name} · Rohrreibungsverlust`, laminarAuto ? 'Hᵥᴿ = 32·ν·L·v/(g·D²)' : 'Hᵥᴿ = ζᴿ·v²/(2·g)', pipeLossSubstitution, pipeLossHead, 'm', PIPE_SOURCE,
+    laminarAuto ? 'Algebraische Form der laminaren Darcy-Gleichung.' : 'Bei Stillstand ist der Reibungsverlust null.');
   addStep(trace, `${name} · Rohrreibungsdruckverlust`, 'Δpᵥᴿ = ρ·g·Hᵥᴿ', `${n(rhoG)} N/m³ · ${n(pipeLossHead)} m`, rhoG * pipeLossHead, 'Pa', PIPE_SOURCE);
 
   const fittings = pipe.fittings.filter((element) => element.enabled)
@@ -359,7 +370,7 @@ function checkExit(pipes: PipeSegment[], project: HydraulicProject, context: Cal
   const exits = pipes.flatMap((pipe) => pipe.fittings.filter((fitting) => fitting.enabled && fitting.kind === 'exit').map((fitting) => ({ pipe, fitting })));
   const terminalTank = project.layout === 'open-path' && isTank(project.outlet);
   if (exits.some(({ pipe }) => !terminalTank || pipe !== pipes.at(-1)) || exits.length > 1 || exits.some(({ fitting }) => fitting.count !== 1)) {
-    addIssue(context.issues, 'Der Austrittsverlust in einen grossen Behälter gehört einmal an die letzte aktive Rohrleitung mit Tank-Bilanzgrenze. Für den freien Strahl wird seine Geschwindigkeitshöhe bilanziert.');
+    addIssue(context.issues, 'Der Austrittsverlust in einen grossen Behälter gehört einmal an die letzte aktive Rohrleitung mit Tank-Bilanzgrenze. Für den freien Strahl wird seine Geschwindigkeitshöhe bilanziert.', 'error', ...exits.map(({ fitting }) => `fitting.${fitting.id}.count`));
   } else if (terminalTank && pipes.length > 0 && exits.length === 0 && context.flow > 0) {
     addIssue(context.issues, 'Für den Austritt in den Behälter ist kein Austrittsverlust erfasst. Falls der Strahl im Behälter dissipiert, ergänze das entsprechende Bauteil.', 'warning');
   }
@@ -372,7 +383,7 @@ function calculateResistance(project: HydraulicProject, context: CalculationCont
 
   if (mode === 'quadratic') {
     if (!isNonNegative(coefficient)) {
-      addIssue(issues, 'Für die quadratische Verlustkennlinie ist ein nichtnegativer Wert K erforderlich.', inputSeverity(coefficient));
+      addIssue(issues, 'Für die quadratische Verlustkennlinie ist ein nichtnegativer Wert K erforderlich.', inputSeverity(coefficient), 'resistance.coefficient');
       return undefined;
     }
     const lossHead = coefficient * flow ** 2;
@@ -381,14 +392,19 @@ function calculateResistance(project: HydraulicProject, context: CalculationCont
   }
 
   if (mode === 'table') {
+    const invalidPoints = points.flatMap((point, index) => {
+      const field = `point.${point.id ?? index}`;
+      const invalidFlow = !isNonNegative(point.flow) || points.some((other) => other !== point && point.flow === other.flow);
+      return [...(invalidFlow ? [`${field}.flow`] : []), ...(!isNonNegative(point.head) ? [`${field}.head`] : [])];
+    });
     const sorted = points.flatMap(({ flow, head }) => isNonNegative(flow) && isNonNegative(head) ? [{ flow, head }] : [])
       .sort((left, right) => left.flow - right.flow);
-    if (sorted.length < 2 || sorted.length !== points.length || sorted.some((point, index) => index > 0 && point.flow === sorted[index - 1].flow)) {
-      addIssue(issues, 'Mindestens zwei vollständige Stützpunkte mit verschiedenen nichtnegativen Volumenströmen und Verlusthöhen werden benötigt.');
+    if (sorted.length < 2 || invalidPoints.length) {
+      addIssue(issues, 'Mindestens zwei vollständige Stützpunkte mit verschiedenen nichtnegativen Volumenströmen und Verlusthöhen werden benötigt.', 'error', ...(invalidPoints.length ? invalidPoints : ['resistance.mode']));
       return undefined;
     }
     if (flow < sorted[0].flow || flow > sorted[sorted.length - 1].flow) {
-      addIssue(issues, `Q liegt ausserhalb des Tabellenbereichs ${n(sorted[0].flow)}–${n(sorted[sorted.length - 1].flow)} m³/s. Das Modell extrapoliert die Verlustkennlinie nicht.`);
+      addIssue(issues, `Q liegt ausserhalb des Tabellenbereichs ${n(sorted[0].flow)}–${n(sorted[sorted.length - 1].flow)} m³/s. Das Modell extrapoliert die Verlustkennlinie nicht.`, 'error', 'flow');
       return undefined;
     }
     const upperIndex = Math.max(1, sorted.findIndex((point) => point.flow >= flow));
@@ -414,7 +430,7 @@ function calculateResistance(project: HydraulicProject, context: CalculationCont
   let suctionLossHead = 0;
   if (suctionPercent !== undefined) {
     if (!isNonNegative(suctionPercent) || !enabled.some((pipe) => pipe.side === 'discharge')) {
-      addIssue(issues, 'Ein prozentualer Saugverlust benötigt einen nichtnegativen Prozentsatz und mindestens eine aktive Druckleitung.');
+      addIssue(issues, 'Ein prozentualer Saugverlust benötigt einen nichtnegativen Prozentsatz und mindestens eine aktive Druckleitung.', 'error', 'resistance.suctionPercent');
       return undefined;
     }
     suctionLossHead = dischargeLossHead * suctionPercent / 100;
@@ -457,28 +473,36 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
   const { density, atmosphericPressure, vaporPressure } = fluid;
   const viscosity = resolveViscosity(fluid);
 
-  if (!isNonNegative(flow)) addIssue(issues, 'Ein vorgegebener Volumenstrom Q ≥ 0 ist erforderlich.', inputSeverity(flow));
-  if (!isPositive(density)) addIssue(issues, 'Die Dichte ρ muss positiv sein.', inputSeverity(density));
-  if (!viscosity) addIssue(issues, 'Eine positive dynamische oder kinematische Viskosität ist erforderlich.', inputSeverity(fluid.viscosity));
-  if (!isPositive(atmosphericPressure)) addIssue(issues, 'Der Atmosphärendruck muss absolut und positiv angegeben werden.', inputSeverity(atmosphericPressure));
-  if (vaporPressure !== undefined && !isNonNegative(vaporPressure)) addIssue(issues, 'Der Dampfdruck muss absolut und nichtnegativ sein.');
-  if (target !== 'head' && !isNumeric(specifiedHead)) addIssue(issues, 'Für diese Berechnungsrichtung ist eine vorgegebene Förderhöhe H erforderlich.', inputSeverity(specifiedHead));
-  if (layout === 'closed-loop' && (target === 'inlet-pressure' || target === 'outlet-pressure')) {
-    addIssue(issues, 'Im geschlossenen Umlauf fällt die Druckdifferenz am gemeinsamen Bilanzpunkt weg. Eine absolute Drucklage kann daraus nicht bestimmt werden.');
+  const closedLoop = layout === 'closed-loop';
+  if (!isNonNegative(flow)) addIssue(issues, 'Gib einen Volumenstrom Q ab 0 ein.', inputSeverity(flow), 'flow');
+  if (!isPositive(density)) addIssue(issues, 'Gib eine positive Dichte ρ ein.', inputSeverity(density), 'fluid.density');
+  if (!isPositive(fluid.viscosity)) addIssue(issues, 'Gib eine positive Viskosität ein.', inputSeverity(fluid.viscosity), 'fluid.viscosity');
+  else if (isPositive(density) && !viscosity) addIssue(issues, 'Dichte und Viskosität liegen ausserhalb des berechenbaren Zahlenbereichs.', 'error', 'fluid.density', 'fluid.viscosity');
+  if ((!closedLoop || project.loopReference) && !isPositive(atmosphericPressure)) addIssue(issues, 'Gib einen positiven absoluten Atmosphärendruck ein.', closedLoop ? 'warning' : inputSeverity(atmosphericPressure), 'fluid.atmosphericPressure');
+  if (vaporPressure !== undefined && !isNonNegative(vaporPressure)) addIssue(issues, 'Der Dampfdruck muss absolut und nichtnegativ sein.', 'warning', 'fluid.vaporPressure');
+  if (target !== 'head' && !isNumeric(specifiedHead)) addIssue(issues, 'Gib die vorgegebene Förderhöhe H ein.', inputSeverity(specifiedHead), 'specifiedHead');
+  if (closedLoop && (target === 'inlet-pressure' || target === 'outlet-pressure')) {
+    addIssue(issues, 'Im geschlossenen Umlauf fällt die Druckdifferenz am gemeinsamen Bilanzpunkt weg. Wähle Förderhöhe oder Druckverlust.', 'error', 'target');
   }
   if (fluid.solidsFraction !== undefined && (!isNonNegative(fluid.solidsFraction) || fluid.solidsFraction > 1)) {
-    addIssue(issues, 'Die Feststoffkonzentration muss zwischen 0 % und 100 % liegen.');
+    addIssue(issues, 'Die Feststoffkonzentration muss zwischen 0 % und 100 % liegen.', 'warning', 'fluid.solidsFraction');
   } else if (fluid.solidsFraction) {
     addIssue(issues, 'Feststoffe werden in dieser Berechnung nur über die eingegebenen Mediumswerte berücksichtigt. Die Gleichungen setzen eine einphasige Newtonsche Flüssigkeit voraus.', 'warning');
   }
-  if (!isNonNegative(flow) || !isPositive(density) || !viscosity || !isPositive(atmosphericPressure)) return { issues };
-
-  const rhoG = density * GRAVITY;
-  const outletBoundary = layout === 'closed-loop' ? project.inlet : project.outlet;
-  const inletData = readBoundary(project.inlet, 'Eintritt', flow, atmosphericPressure, target === 'inlet-pressure', issues);
-  const outletData = readBoundary(outletBoundary, 'Austritt', flow, atmosphericPressure, target === 'outlet-pressure', issues);
+  const atmosphere = isPositive(atmosphericPressure) ? atmosphericPressure : 0;
+  const datum = { elevation: 0, pressureAbsolute: 0, velocity: 0 };
+  const inletBoundary = closedLoop ? project.loopBoundary ?? { kind: 'pipe-section', pressureReference: 'absolute' } : project.inlet;
+  const knownFlow = isNonNegative(flow) ? flow : 0;
+  const loopIssues: AnalysisIssue[] = [];
+  const loopData = closedLoop && project.loopReference ? readBoundary(inletBoundary, 'loop', knownFlow, atmosphere, false, loopIssues) : undefined;
+  const usesReference = !closedLoop || Boolean(loopData && !loopIssues.length && atmosphere > 0);
+  issues.push(...loopIssues.map((issue) => ({ ...issue, severity: 'warning' as const })));
+  const inletData = closedLoop ? usesReference ? loopData : datum : readBoundary(inletBoundary, 'inlet', knownFlow, atmosphere, target === 'inlet-pressure', issues);
+  const outletData = closedLoop ? inletData : readBoundary(project.outlet, 'outlet', knownFlow, atmosphere, target === 'outlet-pressure', issues);
+  if (!isNonNegative(flow) || !isPositive(density) || !viscosity) return { issues };
   if (!inletData || !outletData || issues.some(blocksCalculation)) return { issues };
 
+  const rhoG = density * GRAVITY;
   const resistanceIssues: AnalysisIssue[] = [];
   const resistanceTrace: TraceStep[] = [];
   const resistance = calculateResistance(project, { flow, kinematicViscosity: viscosity.kinematic, rhoG, issues: resistanceIssues, trace: resistanceTrace });
@@ -517,7 +541,7 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
       solveOutlet ? outletAbsolute : inletAbsolute, 'Pa', ENERGY_SOURCE, 'Ergebnis als Absolutdruck.');
   }
   if (!isNonNegative(inletAbsolute) || !isNonNegative(outletAbsolute)) {
-    addIssue(issues, 'Die Energiebilanz ergibt einen negativen oder numerisch ungültigen Absolutdruck.');
+    addIssue(issues, 'Die Energiebilanz ergibt einen negativen oder numerisch ungültigen Absolutdruck.', 'error', 'specifiedHead');
     return { issues };
   }
 
@@ -528,7 +552,7 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
     lossHead = specifiedHead! - (staticHead + velocityHead);
     const tolerance = Number.EPSILON * 8 * Math.max(Math.abs(specifiedHead!), Math.abs(staticHead), Math.abs(velocityHead));
     if (lossHead < -tolerance) {
-      addIssue(issues, 'Aus der vorgegebenen Förderhöhe folgt eine negative Verlusthöhe. Die Energiebilanz ist mit passiven Verlusten nicht möglich.');
+      addIssue(issues, 'Aus der vorgegebenen Förderhöhe folgt eine negative Verlusthöhe. Die Energiebilanz ist mit passiven Verlusten nicht möglich.', 'error', 'specifiedHead');
       return { issues };
     }
     lossHead = Math.max(0, lossHead);
@@ -538,13 +562,13 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
     addStep(trace, 'Gesuchte Gesamtverlusthöhe', 'ΣHᵥ = H − H_stat − ΔHᵥₑₗ', `${n(specifiedHead!)} m − ${n(staticHead)} m − ${n(velocityHead)} m`, lossHead, 'm', ENERGY_SOURCE);
   }
 
-  const inlet = boundaryResult(inletAbsolute, atmosphericPressure, density, inletData.elevation, inletData.velocity);
-  const outlet = boundaryResult(outletAbsolute, atmosphericPressure, density, outletData.elevation, outletData.velocity);
+  const inlet = usesReference ? boundaryResult(inletAbsolute, atmosphere, density, inletData.elevation, inletData.velocity) : undefined;
+  const outlet = usesReference ? boundaryResult(outletAbsolute, atmosphere, density, outletData.elevation, outletData.velocity) : undefined;
   const dynamicHead = velocityHead + lossHead;
   const head = staticHead + dynamicHead;
   const pressureLoss = rhoG * lossHead;
   const massFlow = density * flow;
-  if (isNonNegative(vaporPressure) && Math.min(inletAbsolute, outletAbsolute) <= vaporPressure) {
+  if (usesReference && isNonNegative(vaporPressure) && Math.min(inletAbsolute, outletAbsolute) <= vaporPressure) {
     addIssue(issues, 'An mindestens einer Bilanzgrenze erreicht oder unterschreitet der statische Absolutdruck den Dampfdruck.', 'critical');
   }
   if (head < 0) addIssue(issues, 'Die erforderliche Förderhöhe ist negativ. Für den vorgegebenen Volumenstrom ist ein Energieabbau erforderlich.', 'warning');
@@ -556,8 +580,8 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
     addStep(trace, 'Dynamische Viskosität', 'μ = ν·ρ', `${n(viscosity.kinematic)} m²/s · ${densityInput}`, viscosity.dynamic, 'Pa·s', PIPE_SOURCE);
   }
   addStep(trace, 'Massenstrom', 'ṁ = ρ·Q', `${densityInput} · ${n(flow)} m³/s`, massFlow, 'kg/s', ENERGY_SOURCE);
-  traceBoundary(trace, 'Eintritt', project.inlet, inlet, inletData.elevation, density, flow, target === 'inlet-pressure');
-  traceBoundary(trace, 'Austritt', outletBoundary, outlet, outletData.elevation, density, flow, target === 'outlet-pressure');
+  if (inlet) traceBoundary(trace, closedLoop ? 'Gemeinsamer Bilanzpunkt' : 'Eintritt', inletBoundary, inlet, inletData.elevation, density, flow, target === 'inlet-pressure');
+  if (!closedLoop && outlet) traceBoundary(trace, 'Austritt', project.outlet, outlet, outletData.elevation, density, flow, target === 'outlet-pressure');
   addStep(trace, 'Geodätischer Anteil', 'Δz = zₐ − zₑ', `${n(outletData.elevation)} m − ${n(inletData.elevation)} m`, geodeticHead, 'm', ENERGY_SOURCE);
   addStep(trace, 'Druckhöhe', 'ΔHₚ = (pₐ − pₑ)/(ρ·g)', `(${n(outletAbsolute)} Pa − ${n(inletAbsolute)} Pa) / (${densityInput} · ${GRAVITY} m/s²)`, pressureHead, 'm', ENERGY_SOURCE);
   addStep(trace, 'Geschwindigkeitshöhendifferenz', 'ΔHᵥₑₗ = (vₐ² − vₑ²)/(2·g)', `((${n(outletData.velocity)} m/s)² − (${n(inletData.velocity)} m/s)²) / (2 · ${GRAVITY} m/s²)`, velocityHead, 'm', ENERGY_SOURCE);
@@ -574,7 +598,7 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
     inlet, outlet, pipes: validResistance ? resistance.pipes : [], trace,
   };
 
-  if (trace.some(({ value }) => !Number.isFinite(value)) || ![targetValue, ...Object.values(inlet), ...Object.values(outlet)].every(Number.isFinite)) {
+  if (trace.some(({ value }) => !Number.isFinite(value)) || ![targetValue, ...Object.values(inlet ?? {}), ...Object.values(outlet ?? {})].every(Number.isFinite)) {
     addIssue(issues, 'Die Eingaben führen zu einem numerisch ungültigen Ergebnis. Prüfe Grössenordnungen und Einheiten.');
     return { issues };
   }

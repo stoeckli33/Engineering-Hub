@@ -75,7 +75,7 @@ describe('energy balance and inverse calculations', () => {
       outlet: { kind: 'closed-tank', pressureReference: 'absolute', pressure: 101325, elevation: -1 },
     });
     const result = calculateSystem(current).result!;
-    expect(result.inlet.absolutePressure).toBe(81705);
+    expect(result.inlet?.absolutePressure).toBe(81705);
     expect(result.pressureHead).toBe(2);
     expect(result.head).toBe(1);
     expect(calculateSystem({ ...current, target: 'outlet-pressure', specifiedHead: 1, outlet: { ...current.outlet, pressure: undefined } }).result?.targetValue).toBe(101325);
@@ -121,6 +121,22 @@ describe('energy balance and inverse calculations', () => {
     expect(result!.pipes).toHaveLength(1);
     expect(result!.staticHead).toBe(0);
     expect(result!.head).toBe(result!.pipes[0].pipeLossHead);
+  });
+
+  it('uses the loop datum for local pressure without adding static head to the system', () => {
+    const current = project({ layout: 'closed-loop', pipes: [pipe()] });
+    const unreferenced = calculateSystem({ ...current, fluid: { ...current.fluid, atmosphericPressure: undefined } }).result;
+    const referenced = calculateSystem({ ...current, loopReference: true, loopBoundary: { kind: 'pipe-section', elevation: 8,
+      area: 0.02, pressure: 250_000, pressureReference: 'absolute' } }).result;
+
+    expect(unreferenced?.head).toBeGreaterThan(0);
+    expect(unreferenced?.inlet).toBeUndefined();
+    expect(referenced?.head).toBeCloseTo(unreferenced!.head);
+    expect(referenced?.inlet?.absolutePressure).toBe(250_000);
+    const incomplete = calculateSystem({ ...current, loopReference: true });
+    expect(incomplete.result?.head).toBeCloseTo(unreferenced!.head);
+    expect(incomplete.result?.inlet).toBeUndefined();
+    expect(incomplete.issues).toContainEqual(expect.objectContaining({ severity: 'warning', fields: ['loop.pressure'] }));
   });
 
   it('returns issues for incomplete inputs and marks an endpoint below the vapor pressure', () => {

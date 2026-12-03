@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { InputField, SelectField } from '../../components/FormFields';
 import { formatNumber, fromSI, parseDecimal, toSI } from './units';
+import { useValidationFields } from './validationFields';
 
 interface DisplayUnit {
   label: string;
@@ -14,9 +15,11 @@ interface QuantityFieldProps {
   onValue: (value: number | undefined) => void;
   units?: readonly DisplayUnit[];
   description?: string;
+  field?: string;
 }
 
-export function QuantityField({ label, value, onValue, units = [], description }: QuantityFieldProps) {
+export function QuantityField({ label, value, onValue, units = [], description, field }: QuantityFieldProps) {
+  const validation = useValidationFields();
   const [unitLabel, setUnitLabel] = useState(units[0]?.label);
   const [draft, setDraft] = useState<{ unit: string | undefined; value: number | undefined; text: string }>();
   const [editing, setEditing] = useState(false);
@@ -33,7 +36,7 @@ export function QuantityField({ label, value, onValue, units = [], description }
       description={description}
       inputMode="decimal"
       value={text}
-      error={invalid ? 'Gib eine gültige Zahl ein.' : undefined}
+      error={invalid ? 'Gib eine gültige Zahl ein.' : field ? validation.error(field) : undefined}
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);

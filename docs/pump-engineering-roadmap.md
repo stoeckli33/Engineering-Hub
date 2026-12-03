@@ -4,7 +4,7 @@
 
 Engineering-Hub verwendet React, TypeScript und Vite, Hash-Routing über React Router und Vitest. Das typisierte Tool-Register erzeugt Routen, Navigation und Karten. `OverviewPage`, `ToolPage` und das zentrale CSS-Designsystem liefern die gemeinsamen Seiten- und UI-Bausteine. Pump Engineering nutzt diese Struktur unter Pumpentechnik und bündelt den Projektzustand in einem eigenen Modul. [Tool-Register](../src/app/toolRegistry.ts) · [Designsystem](../src/styles/design-system.css)
 
-Die Projektübersicht unter `#/pumpentechnik/pump-engineering/projekt` bündelt Eingaben, aktuelle Ergebnisse und Warnungen. Die Anlagenberechnung unter `#/pumpentechnik/pump-engineering/anlagenberechnung` ist die erste fachliche Seite. Die übrigen Einträge führen zu ausdrücklich als geplant gekennzeichneten Seiten für Pumpenkennlinien und Betriebspunkt, Pumpenschaltungen, Ähnlichkeitsgesetze, NPSH und Kavitation, Druckberechnung und Druckverlauf, Laufradhydraulik und Euler-Gleichung, Leistung und Energie, Viskosität und Feststoffe sowie Druckstoss.
+Die Projektübersicht unter `#/pumpentechnik/pump-engineering/projekt` bündelt Eingaben, aktuelle Ergebnisse und Warnungen. Die Anlagenberechnung unter `#/pumpentechnik/pump-engineering/anlagenberechnung` enthält die Grundberechnung und aufklappbare Bereiche für Pumpenkennlinien und Betriebspunkt, Pumpenschaltungen, Ähnlichkeitsgesetze, NPSH und Kavitation, Druckberechnung und Druckverlauf, Laufradhydraulik und Euler-Gleichung, Leistung und Energie, Viskosität und Feststoffe sowie Druckstoss. Die bisherigen Direktlinks öffnen den zugehörigen Abschnitt. Weiterführende Rechenmodelle für diese Bereiche sind in den folgenden Ausbauschritten beschrieben.
 
 ## Entwicklungsphasen
 
@@ -19,7 +19,7 @@ Die Projektübersicht unter `#/pumpentechnik/pump-engineering/projekt` bündelt 
 | 7 · Viskosität, Feststoffe und Druckstoss | Viskositätsabhängige Anlagen- und Pumpenkennlinien. Manuelle oder dokumentierte Korrekturfaktoren, KSB und Hydraulic Institute mit eigenen Gültigkeitsgrenzen, Feststoffe und nichtnewtonsche Medien mit kenntlich gemachter Methode. Druckstossabschätzung mit Reflexionszeit `2·L/a` und `Δp = ρ·a·Δv` unter den dokumentierten Joukowsky-Voraussetzungen. |
 | 8 · Referenzvalidierung und Abschluss | Originalskripte einschliesslich Skizzen, Tabellen, Diagrammen und Lösungswegen auswerten. Alle 19 Übungen reproduzieren und numerisch prüfen. Vorzeichen, Bilanzen, Gültigkeitsbereiche und die Bedienung auf Desktop, Tablet und Smartphone prüfen. Dokumentation vervollständigen und gefundene Abweichungen bearbeiten. |
 
-Die erste Entwicklungsstufe umfasst Phase 1 und Phase 2. Projektverwaltung für mehrere dauerhaft gespeicherte Projekte, Duplizieren, Laden von Übungen, Szenarien, JSON-Import und -Export, CSV- und Grafikexport sowie Druckberichte gehören zum weiteren Ausbau. Das Kennfeld erhält dann weitere Kurven für einzelne und kombinierte Pumpen, reduzierte Kennlinien, Verbraucher, Ähnlichkeitsparabeln, Ziel- und Betriebspunkte sowie synchronisierte Diagramme für Wirkungsgrad, Leistung und NPSH.
+Die erste Entwicklungsstufe umfasst Phase 1 und Phase 2. Projektverwaltung für mehrere dauerhaft gespeicherte Projekte, Duplizieren, Szenarien, JSON-Import und -Export sowie Druckberichte gehören zum weiteren Ausbau. Das Kennfeld erhält dann weitere Kurven für kombinierte Pumpen, Verbraucher und Ähnlichkeitsparabeln sowie synchronisierte Diagramme für Wirkungsgrad, Leistung und NPSH.
 
 Nach jeder Phase `npm test`, `npm run typecheck` und `npm run build` ausführen. Änderungen an Routen, Editoren oder Ausgaben zusätzlich anhand der betroffenen Ansichten prüfen. Testresultate der Referenzübungen und gegebenenfalls abweichende Musterlösungen separat dokumentieren.
 
@@ -32,6 +32,8 @@ Kanonische Werte verwenden SI. Eingaben akzeptieren Dezimalkomma und Dezimalpunk
 Die Bilanz verwendet `Q ≥ 0` in der gewählten Förderrichtung entlang eines stationären Pfads mit inkompressibler newtonscher Flüssigkeit. Aktivierte Abschnitte stehen hydraulisch in Serie. Der Projekteditor erlaubt offene Behälter, Druck- und Vakuumbehälter, freie Strahlen, Rohrquerschnitte und einen geschlossenen Kreislauf entlang eines seriellen Pfads. Start- und Endbezug, Saug- und Druckseite sowie die Zwischenleitung machen die spätere Überführung ins Netzmodell möglich. Negative Höhen- und Relativdruckdifferenzen sind zulässig. Leere Eingaben behalten den Status «fehlend». Der gewählte Zielparameter erscheint als Ergebnis. Jede Plausibilitätsmeldung benennt den betroffenen Wert oder die zugrunde liegende Annahme.
 
 ## Rechenmodelle der Anlagenberechnung
+
+Das H/Q-Diagramm, die optionale Berechnung von Volumenstrom, Durchmesser oder Rauheit aus einer Förderhöhe und das parallele Teilstrommodell stehen auf der Anlagenseite. Die Übungsfälle laufen als Referenztests. Die Zuordnung und der Soll-Ist-Abgleich stehen im separaten Bericht. [Validierungsbericht](anlagenberechnung-validierung.md)
 
 | Rechnung | Formel und Anwendung |
 | --- | --- |

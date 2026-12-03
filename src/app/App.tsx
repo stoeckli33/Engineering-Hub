@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, Route, Routes, useLocation } from 'react-router';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { IconButton } from '../components/IconButton';
 import { PageHeading, PageLayout } from '../components/PageLayout';
 import { OverviewPage } from '../pages/OverviewPage';
@@ -86,6 +86,9 @@ export function App({ initialTheme = 'dark' }: { initialTheme?: Theme }) {
       {registryRoutes.map(({ entry, ancestors }) => (
         <Route key={entry.id} path={entry.path} element={<RegistryPage entry={entry} ancestors={ancestors} themeToggle={themeToggle} />} />
       ))}
+      {registryRoutes.flatMap(({ entry }) => entry.kind === 'tool' && entry.redirects ? entry.redirects.map(({ from, search }) => (
+        <Route key={from} path={from} element={<Navigate replace to={{ pathname: entry.path, search }} />} />
+      )) : [])}
       <Route path="*" element={<RegistryPage themeToggle={themeToggle} />} />
     </Routes>
   );

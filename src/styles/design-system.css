@@ -58,6 +58,14 @@
   --motion-press: 120ms;
   --motion-theme: 200ms;
   --motion-ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  --chart-head: #8fce9e;
+  --chart-static: #b6bcc6;
+  --chart-dynamic: #f3b172;
+  --chart-pipe: #f0d583;
+  --chart-fittings: #8ab5eb;
+  --chart-suction: #6ed8cc;
+  --chart-discharge: #c9a8ef;
+  --chart-point: #ff9390;
   --scale-hover: 1.015;
   --scale-press: 0.97;
 }
@@ -87,7 +95,73 @@
   --shadow-card: 0 2px 5px rgb(53 42 27 / 7%);
   --shadow-raised: 0 10px 26px rgb(53 42 27 / 17%);
   --glass-opacity: 94%;
+  --chart-head: #21623c;
+  --chart-static: #575763;
+  --chart-dynamic: #9d4500;
+  --chart-pipe: #76560a;
+  --chart-fittings: #215993;
+  --chart-suction: #146a62;
+  --chart-discharge: #6c3f90;
+  --chart-point: #a32f31;
 }
+
+.tool-columns, .tool-sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.tool-columns > aside { min-inline-size: 0; }
+
+@media (min-width: 68rem) {
+  .tool-columns { grid-template-columns: minmax(0, 1fr) minmax(19rem, 34%); }
+}
+
+.formula-panel {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+
+.formula-panel h2 { font-size: 1.125rem; }
+.formula-group {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-1);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.formula-group h3 { font-size: 0.95rem; }
+.formula-group[data-relevant='true'] h3 { color: var(--color-accent); }
+.formula-group p { font-size: 0.82rem; color: var(--color-text-secondary); }
+.formula-variables { display: grid; gap: var(--space-1); margin: var(--space-1) 0; font-size: 0.82rem; }
+.formula-variables > div { display: grid; grid-template-columns: minmax(2.5rem, 22%) minmax(0, 1fr) fit-content(28%); gap: var(--space-2); align-items: baseline; }
+.formula-variables dt { font-weight: 650; overflow-wrap: anywhere; }
+.formula-variables dd { margin: 0; overflow-wrap: anywhere; }
+.formula-unit { color: var(--color-text-secondary); text-align: end; }
+.page-description, .field-description, .formula-group p, .pump-description {
+  text-align: justify;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.formula-expressions, .formula-math {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.formula-expressions { gap: var(--space-2) var(--space-4); }
+.formula-math { column-gap: var(--space-1); }
+.formula-math math { math-style: normal; }
+.formula-math[data-wrap='true'] { flex-basis: 100%; }
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -563,6 +637,8 @@ button, input, select, textarea {
   font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.35;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 .button {
@@ -688,7 +764,8 @@ button, input, select, textarea {
 }
 
 .formula-block pre {
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin-block: var(--space-2) 0;
 }
 
@@ -697,7 +774,8 @@ button, input, select, textarea {
 }
 
 .data-table {
-  overflow-x: auto;
+  min-inline-size: 0;
+  container-type: inline-size;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-medium);
   background: var(--color-surface);
@@ -705,6 +783,7 @@ button, input, select, textarea {
 
 .data-table table {
   inline-size: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: start;
 }
@@ -713,11 +792,13 @@ button, input, select, textarea {
   padding: var(--space-3) var(--space-4);
   font-weight: 700;
   text-align: start;
+  overflow-wrap: anywhere;
 }
 
 .data-table :is(th, td) {
   padding: var(--space-3) var(--space-4);
   text-align: start;
+  overflow-wrap: anywhere;
 }
 
 .data-table thead {
@@ -726,6 +807,19 @@ button, input, select, textarea {
 
 .data-table tbody tr + tr {
   border-block-start: 1px solid var(--color-border);
+}
+
+.data-cell-label { display: none; }
+
+@container (max-width: 41rem) {
+  .data-table :is(table, caption, tbody, tfoot) { display: block; }
+  .data-table table { position: relative; }
+  .data-table thead { display: block; position: absolute; inset-inline-start: 0; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .data-table thead :is(tr, th, td) { display: block; padding: 0; }
+  .data-table :is(tbody, tfoot) tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); padding: var(--space-2); }
+  .data-table :is(td, th) { min-inline-size: 0; padding: var(--space-1) var(--space-2); }
+  .data-table th[scope='row'] { grid-column: 1 / -1; }
+  .data-cell-label { display: block; color: var(--color-text-secondary); font-size: 0.8rem; }
 }
 
 .warning-box {

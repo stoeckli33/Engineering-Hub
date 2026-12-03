@@ -70,6 +70,8 @@ export interface HydraulicProject {
   layout: 'open-path' | 'closed-loop';
   inlet: Boundary;
   outlet: Boundary;
+  loopReference?: boolean;
+  loopBoundary?: Boundary;
   pumpElevation?: number;
   pipes: PipeSegment[];
   resistance: {

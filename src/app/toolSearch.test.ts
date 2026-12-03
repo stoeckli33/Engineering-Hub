@@ -9,7 +9,7 @@ describe('registry search', () => {
     const result = searchTools(index, 'ANLAGENBERECH');
     expect(result[0].entry.title).toBe('Anlagenberechnung');
     expect(result[0].context).toContain('Pumpentechnik › Pump Engineering');
-    expect(searchTools(index, 'aehnlichkeitsgesetze')[0].entry.title).toBe('Ähnlichkeitsgesetze');
+    expect(searchTools(index, 'aehnlichkeitsgesetze')[0].entry.title).toBe('Anlagenberechnung');
     expect(searchTools(index, 'sicher-nicht-registriert')).toEqual([]);
   });
 
