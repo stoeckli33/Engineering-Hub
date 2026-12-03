@@ -14,13 +14,16 @@ const bounds = { left: 80, right: 740, top: 20, bottom: 325 };
 const defaults = ['head', 'staticHead', 'dynamicHead'] as CurveKey[];
 
 export interface PumpCurve {
-  id: 'pump' | 'adjusted-pump';
+  id: 'pump' | 'adjusted-pump' | 'affinity';
   title: string;
   points: readonly PumpPoint[];
   intersections?: readonly PumpPoint[];
+  measurements?: readonly PumpPoint[];
 }
 
-export function SystemChart({ project, parallel, pumps = [] }: { project: HydraulicProject; parallel?: readonly ParallelBranch[]; pumps?: readonly PumpCurve[] }) {
+export function SystemChart({ project, parallel, pumps = [], title = 'Anlagenkennlinie · H/Q-Diagramm' }: {
+  project: HydraulicProject; parallel?: readonly ParallelBranch[]; pumps?: readonly PumpCurve[]; title?: string;
+}) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const [flowUnit, setFlowUnit] = useState(0);
@@ -29,7 +32,7 @@ export function SystemChart({ project, parallel, pumps = [] }: { project: Hydrau
   const [ranges, setRanges] = useState<{ from?: number; to?: number; low?: number; high?: number }>({});
   const [cursor, setCursor] = useState<number>();
   const [autoFrom, autoTo] = defaultCurveRange(project);
-  const pumpPoints = pumps.flatMap(({ points }) => points);
+  const pumpPoints = pumps.flatMap(({ points, measurements }) => measurements ? [...points, ...measurements] : points);
   const from = ranges.from ?? pumpPoints.reduce((lowest, point) => Math.min(lowest, point.flow), autoFrom);
   const to = ranges.to ?? pumpPoints.reduce((highest, point) => Math.max(highest, point.flow), autoTo);
   const samples = useMemo((): ReturnType<typeof sampleCurve> => {
@@ -93,8 +96,9 @@ export function SystemChart({ project, parallel, pumps = [] }: { project: Hydrau
   if (hasFixedLoss(project)) return <p>Direkt vorgegebene Verluste gelten nur am gewählten Anlagenpunkt. Für die Kennlinie wird ein strömungsabhängiges Widerstandsmodell benötigt.</p>;
 
   return (
-    <ChartPanel title="Anlagenkennlinie · H/Q-Diagramm">
+    <ChartPanel title={title}>
       <div className="pump-stack">
+        <p className="field-description">Die Kästchen blenden Kurven und den Anlagenpunkt ein oder aus. Sie ändern die Berechnung nicht.</p>
         <div className="pump-actions">
           {available.map((key) => <label className="curve-legend" key={key} data-series={key}><input type="checkbox" checked={visible.includes(key)} onChange={() => setHidden(hidden.includes(key) ? hidden.filter((item) => item !== key) : [...hidden, key])} />{curveSeries[key]}</label>)}
           <label className="curve-legend" data-series="point"><input type="checkbox" checked={showCurrent} onChange={(event) => setShowCurrent(event.currentTarget.checked)} />Aktueller Anlagenpunkt</label>
@@ -124,8 +128,9 @@ export function SystemChart({ project, parallel, pumps = [] }: { project: Hydrau
                   }).join(' ');
                   return <path key={key} data-series={key} d={path} strokeWidth="2.4" strokeDasharray={key === 'staticHead' ? '6 5' : undefined} />;
                 })}
-                {pumps.map(({ id, title, points, intersections }) => <g key={id}>
-                  <path data-series={id} d={points.map(({ flow, head }, index) => `${index ? 'L' : 'M'} ${x(flow)} ${y(head)}`).join(' ')} strokeWidth="2.4" strokeDasharray={id === 'adjusted-pump' ? '6 5' : undefined} />
+                {pumps.map(({ id, title, points, intersections, measurements }) => <g key={id}>
+                  <path data-series={id} d={points.map(({ flow, head }, index) => `${index ? 'L' : 'M'} ${x(flow)} ${y(head)}`).join(' ')} strokeWidth="2.4" strokeDasharray={id === 'affinity' ? '2 5' : id === 'adjusted-pump' ? '6 5' : undefined} />
+                  {measurements?.map(({ flow, head }) => <circle key={flow} data-series={id} className="curve-measurement" cx={x(flow)} cy={y(head)} r="3.5"><title>{`Eingabepunkt · ${fmt(fromSI(flow, unit))} ${unit.label} · ${fmt(head)} m`}</title></circle>)}
                   {intersections?.map(({ flow, head }) => <circle key={flow} data-series={id} cx={x(flow)} cy={y(head)} r="5"><title>{`${title} · ${fmt(fromSI(flow, unit))} ${unit.label} · ${fmt(head)} m`}</title></circle>)}
                 </g>)}
                 {showCurrent && marker !== undefined && <circle data-series="point" cx={x(project.flow!)} cy={y(marker)} r="5"><title>{`${fmt(fromSI(project.flow!, unit))} ${unit.label} · ${fmt(marker)} m`}</title></circle>}
@@ -153,7 +158,7 @@ export function SystemChart({ project, parallel, pumps = [] }: { project: Hydrau
         )}
         <details className="pump-disclosure"><summary>Diagrammbereich und Export</summary>
           <div className="pump-stack">
-            <p className="pump-description">Q-Minimum und Q-Maximum begrenzen den angezeigten Volumenstrom auf der waagrechten Achse. H-Minimum und H-Maximum begrenzen die Förderhöhe auf der senkrechten Achse. Leere Felder lassen das Diagramm automatisch skalieren.</p>
+            <p className="field-description">Q-Minimum und Q-Maximum begrenzen den angezeigten Volumenstrom auf der waagrechten Achse. H-Minimum und H-Maximum begrenzen die Förderhöhe auf der senkrechten Achse. Leere Felder lassen das Diagramm automatisch skalieren.</p>
             <div className="pump-fields pump-form-row">
               <QuantityField label="Q-Minimum" value={ranges.from} onValue={(value) => setRanges({ ...ranges, from: value })} units={units.flow} />
               <QuantityField label="Q-Maximum" value={ranges.to} onValue={(value) => setRanges({ ...ranges, to: value })} units={units.flow} />

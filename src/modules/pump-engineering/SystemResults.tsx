@@ -83,7 +83,7 @@ export function DetailTables({ result }: { result: SystemResult }) {
             </tr>
           ))}
         </tbody>
-      </DataTable> : <p className="pump-description">Für diesen geschlossenen Kreislauf ist kein absoluter Druckbezug vorgegeben. Die Verlusttabellen gelten unabhängig davon.</p>}
+      </DataTable> : <p className="field-description">Für diesen geschlossenen Kreislauf ist kein absoluter Druckbezug vorgegeben. Die Verlusttabellen gelten unabhängig davon.</p>}
       {result.pipes.length > 0 && (
         <DataTable caption="Verluste je Rohrabschnitt">
           <thead><tr><th scope="col">Abschnitt</th><th scope="col">Q [m³/h]</th><th scope="col">v [m/s]</th><th scope="col">Re</th><th scope="col">Strömung</th><th scope="col">λ</th><th scope="col">Hᵥ, Rohr [m]</th><th scope="col">Hᵥ, gesamt [m]</th><th scope="col">Δp [kPa]</th></tr></thead>
@@ -120,7 +120,7 @@ export function Rechenweg({ trace }: { trace: TraceStep[] }) {
     <details className="pump-disclosure">
       <summary>Berechnung / Rechenweg</summary>
       <div className="pump-stack">
-        <p className="pump-description">Der Rechenweg zeigt zuerst die Formel, dann die eingesetzten Werte in SI-Einheiten und zuletzt das Ergebnis. Die Zahlen sind für die Anzeige gerundet.</p>
+        <p className="field-description">Der Rechenweg zeigt zuerst die Formel, dann die eingesetzten Werte in SI-Einheiten und zuletzt das Ergebnis. Die Zahlen sind für die Anzeige gerundet.</p>
         {trace.map((step, index) => (
           <FormulaBlock key={`${step.label}-${index}`} title={step.label}>
             <div className="pump-trace">

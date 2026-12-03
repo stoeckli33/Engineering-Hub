@@ -25,12 +25,13 @@ interface ToolPageProps {
   title?: string;
   description?: string;
   status?: DevelopmentStatus;
+  introduction?: ReactNode;
   slots?: ToolPageSlots;
   children?: ReactNode;
   sidebar?: ReactNode;
 }
 
-export function ToolPage({ title, description, status, slots, children, sidebar }: ToolPageProps) {
+export function ToolPage({ title, description, status, introduction, slots, children, sidebar }: ToolPageProps) {
   const pageId = useId();
   const sections = Object.keys(sectionLabels) as Slot[];
 
@@ -52,6 +53,7 @@ export function ToolPage({ title, description, status, slots, children, sidebar 
     <div className="tool-page">
       <PageHeading title={title} description={description} />
       {status && <StatusBadge status={status} />}
+      {introduction}
       {sidebar ? <div className="tool-columns"><div className="tool-sections">{contents}</div><aside>{sidebar}</aside></div> : contents}
       {children}
     </div>

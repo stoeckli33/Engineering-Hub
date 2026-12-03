@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { curveValues } from './curve';
+import { positionPipe } from './pipeOrder';
 import { createExampleProject } from './project';
-import { findPumpOperatingPoints, parsePumpPoints, scalePumpCurve } from './pumpCharacteristics';
+import { affinityParabola, findPumpOperatingPoints, fitPumpCurve, scaleFittedCurve } from './pumpCharacteristics';
 import { affinity, eulerHead, headAtPressure, mixture, npsh, pressureAtHead, pumpPower, velocityTriangle, waterHammer } from './specialHydraulics';
 
 describe('calculations on the integrated pump sections', () => {
@@ -48,24 +50,45 @@ describe('calculations on the integrated pump sections', () => {
     expect(waterHammer(1000, 1000, -2, 100, 1)).toMatchObject({ change: -2_000_000, rapid: false });
   });
 
-  it('finds an analytical operating point within the supplied curve range', () => {
+  it('fits a quadratic through entered pump points and intersects the installed system', () => {
     const project = createExampleProject();
-    const head = 12.5 * 2 ** 2 / (2 * 9.81);
-    const parsed = parsePumpPoints(`0;${head}\n90;${head}`);
-    const points = parsed.points && findPumpOperatingPoints(project, parsed.points).points;
-    expect(points).toHaveLength(1);
-    expect(points?.[0].flow).toBeCloseTo(project.flow ?? 0, 8);
-    expect(points?.[0].head).toBeCloseTo(head);
-    expect(parsePumpPoints('0;3\n0;2').points).toBeUndefined();
+    const targetFlow = project.flow!;
+    const targetHead = 12.5 * 2 ** 2 / (2 * 9.81);
+    const read = (flow: number) => 2 * targetHead - targetHead * (flow / targetFlow) ** 2;
+    const anchors = [0, targetFlow / 2, targetFlow * 1.2].map((flow) => ({ flow, head: read(flow) }));
+    const { curve } = fitPumpCurve(anchors);
+    expect(curve?.points[0].flow).toBe(0);
+    expect(curve?.headAt(targetFlow)).toBeCloseTo(targetHead);
+    const operating = findPumpOperatingPoints(project, curve!.anchors, curve!.headAt);
+    expect(operating.points).toHaveLength(1);
+    expect(operating.points?.[0].flow).toBeCloseTo(targetFlow, 8);
+    expect(fitPumpCurve([anchors[0], anchors[0], anchors[1]]).curve).toBeUndefined();
   });
 
-  it('finds the new operating point on a scaled pump curve', () => {
+  it('compares the transformed curve with the system and draws the corresponding-point parabola', () => {
     const project = createExampleProject();
     const head = 12.5 * 2 ** 2 / (2 * 9.81);
-    const points = [{ flow: 0, head }, { flow: 0.025, head }];
-    const scaled = scalePumpCurve(points, 1000, 2000);
-    expect(scaled[1]).toEqual({ flow: 0.05, head: 4 * head });
-    expect(findPumpOperatingPoints(project, scaled).points?.[0].flow).toBeCloseTo(2 * project.flow!, 8);
-    expect(scalePumpCurve(points, 0, 2000)).toEqual([]);
+    const rows = [0, 0.016, 0.025].map((flow) => ({ flow, head }));
+    const { curve } = fitPumpCurve(rows);
+    const scaled = scaleFittedCurve(curve!, 1000, 2000);
+    expect(scaled?.headAt(0.05)).toBeCloseTo(4 * head);
+    expect(findPumpOperatingPoints(project, scaled!.anchors, scaled!.headAt).points?.[0].flow).toBeCloseTo(2 * project.flow!, 8);
+    expect(scaleFittedCurve(curve!, 0, 2000)).toBeUndefined();
+    const parabola = affinityParabola({ flow: project.flow, head }, 2 * project.flow!);
+    expect(parabola[0]).toEqual({ flow: 0, head: 0 });
+    expect(parabola.at(-1)?.head).toBeCloseTo(4 * head);
+  });
+
+  it('moves a whole pipe before the pump and reallocates the modeled losses', () => {
+    const current = createExampleProject();
+    const pipe = current.pipes[0];
+    const second = { ...pipe, id: 'second', length: 0 };
+    const pipes = positionPipe([second, pipe], pipe.id, 'suction');
+    expect(pipes.map(({ id, side }) => [id, side])).toEqual([[pipe.id, 'suction'], ['second', 'discharge']]);
+    const before = curveValues({ ...current, pipes: [second, pipe] }, current.flow!);
+    const after = curveValues({ ...current, pipes }, current.flow!);
+    expect(after?.head).toBeCloseTo(before!.head);
+    expect(after?.suction).toBeCloseTo(before!.discharge!);
+    expect(positionPipe(pipes, pipe.id, 'discharge', 'second').map(({ side }) => side)).toEqual(['discharge', 'discharge']);
   });
 });

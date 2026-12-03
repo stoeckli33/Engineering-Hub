@@ -18,7 +18,7 @@ export function LocalCalculator() {
     <details className="pump-disclosure">
       <summary>Optionale Einzelberechnung für Rohr oder Einbau</summary>
       <div className="pump-stack">
-        <p className="pump-description">Berechne einen einzelnen Wert, etwa Geschwindigkeit, Durchmesser oder Verlustbeiwert. Die Werte werden separat eingegeben und ändern das Projekt nicht.</p>
+        <p className="field-description">Berechne einen einzelnen Wert, etwa Geschwindigkeit, Durchmesser oder Verlustbeiwert. Die Werte werden separat eingegeben und ändern das Projekt nicht.</p>
         <SelectField label="Gesuchte lokale Grösse" value={target} onChange={(event) => setTarget(event.currentTarget.value as LocalTarget)}>
           {targets.map((key) => <option value={key} key={key}>{localCalculations[key].label}</option>)}
         </SelectField>

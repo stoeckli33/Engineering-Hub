@@ -1,12 +1,14 @@
-import { useId, useState } from 'react';
-import { SelectField } from '../../components/FormFields';
+import { useState, type ReactNode } from 'react';
+import { Button } from '../../components/Button';
+import { InputSection, SelectField } from '../../components/FormFields';
 import { DataTable, ResultCard, WarningBox } from '../../components/ToolContent';
 import { calculateSystem, type SystemResult } from './hydraulics';
 import type { HydraulicProject } from './model';
-import type { PumpPoint } from './pumpCharacteristics';
+import type { OperatingPoints, PumpPoint } from './pumpCharacteristics';
 import { QuantityField } from './QuantityField';
 import { affinity, eulerHead, finite, headAtPressure, mixture, npsh, pressureAtHead, pumpPower, velocityTriangle, waterHammer } from './specialHydraulics';
-import { formatNumber as fmt, units, type Unit } from './units';
+import { TraceMath } from './TraceMath';
+import { formatNumber as fmt, gravity, units, type Unit } from './units';
 
 type Value = number | undefined;
 const time = [{ label: 'h', factor: 3600 }, { label: 's', factor: 1 }, { label: 'min', factor: 60 }];
@@ -31,25 +33,31 @@ function Numbers({ values }: { values: readonly [string, Value, string][] }) {
 interface ProjectContext { project: HydraulicProject; result?: SystemResult }
 
 interface OperatingPointProps {
-  text: string;
-  onChange: (text: string) => void;
-  operating: { points?: PumpPoint[]; message?: string };
-  adjusted?: { points?: PumpPoint[]; message?: string };
+  rows: readonly Partial<PumpPoint>[];
+  count: number;
+  onCount: (count: number) => void;
+  onPoint: (index: number, point: Partial<PumpPoint>) => void;
+  operating: OperatingPoints;
+  adjusted?: OperatingPoints;
 }
 
-export function OperatingPoint({ text, onChange, operating, adjusted }: OperatingPointProps) {
-  const id = useId();
+export function OperatingPoint({ rows, count, onCount, onPoint, operating, adjusted }: OperatingPointProps) {
   return (
     <div className="pump-stack">
-      <div className="input-field">
-        <label className="field-label" htmlFor={id}>Stützpunkte der Pumpenkennlinie</label>
-        <textarea className="field-control pump-curve-data" id={id} rows={4} value={text} onChange={(event) => onChange(event.currentTarget.value)} aria-describedby={`${id}-hint`} />
-        <p className="field-description" id={`${id}-hint`}>Gib pro Zeile den Volumenstrom in m³/h und die Förderhöhe in m ein, getrennt durch ein Semikolon. Das Diagramm verbindet die Stützpunkte. Ihr Schnittpunkt mit der Anlagenkennlinie ist der Betriebspunkt.</p>
-      </div>
+      <SelectField label="Anzahl Kennlinienpunkte" value={count} onChange={(event) => onCount(Number(event.currentTarget.value))}
+        description="Verwende drei bis sechs Punkte bei derselben Drehzahl. Die quadratische Näherung gilt im eingegebenen Volumenstrombereich.">
+        {[3, 4, 5, 6].map((n) => <option key={n}>{n}</option>)}
+      </SelectField>
+      {rows.slice(0, count).map((point, index) => (
+        <InputSection key={index} title={`Kennlinienpunkt ${index + 1}`}>
+          <QuantityField label={`Volumenstrom Q, Punkt ${index + 1}`} value={point.flow} units={[units.flow[0]]} onValue={(flow) => onPoint(index, { ...point, flow })} />
+          <QuantityField label={`Förderhöhe H, Punkt ${index + 1}`} value={point.head} units={[units.length[0]]} onValue={(head) => onPoint(index, { ...point, head })} />
+        </InputSection>
+      ))}
       {([{ title: 'Betriebspunkte bei Ausgangsdrehzahl', ...operating }, ...(adjusted ? [{ title: 'Betriebspunkte bei neuer Drehzahl', ...adjusted }] : [])]).map(({ title, points, message }) => (
         points ? <DataTable key={title} caption={title}><thead><tr><th scope="col">Q [m³/h]</th><th scope="col">H [m]</th></tr></thead><tbody>
           {points.map(({ flow, head }) => <tr key={flow}><td>{fmt(flow * 3600)}</td><td>{fmt(head)}</td></tr>)}
-        </tbody></DataTable> : <p key={title} className="pump-description">{title} · {message}</p>
+        </tbody></DataTable> : <p key={title} className="field-description">{title} · {message}</p>
       ))}
     </div>
   );
@@ -75,20 +83,29 @@ export function PumpConfiguration() {
   );
 }
 
-export function AffinityPanel({ project, result, speeds, onSpeeds }: ProjectContext & {
+export function AffinityPanel({ project, result, speeds, onSpeeds, referencePoint, onAddCurve, renderChart, adjusted }: ProjectContext & {
   speeds: { reference?: number; adjusted?: number };
   onSpeeds: (speeds: { reference?: number; adjusted?: number }) => void;
+  referencePoint?: PumpPoint;
+  onAddCurve?: () => void;
+  renderChart: (reference: Partial<PumpPoint>, scaledFlow?: number) => ReactNode;
+  adjusted?: OperatingPoints;
 }) {
   const { field, value } = useFields();
-  const estimate = affinity(speeds.reference, speeds.adjusted, value('q', project.flow), value('h', result?.head), value('p'));
+  const reference = { flow: value('q', referencePoint?.flow ?? project.flow), head: value('h', referencePoint?.head ?? result?.head) };
+  const estimate = affinity(speeds.reference, speeds.adjusted, reference.flow, reference.head, value('p'));
   return (
     <div className="pump-stack">
-      <p className="pump-description">Die Ähnlichkeitsgesetze rechnen einen Pumpenpunkt auf die neue Drehzahl um. Mit einer eingegebenen Pumpenkennlinie zeigt das H/Q-Diagramm auch die umgerechnete Kennlinie und ihren Schnittpunkt mit der Anlage.</p>
       <div className="pump-fields pump-form-row">
         <QuantityField label="Ausgangsdrehzahl n₁" units={units.speed} value={speeds.reference} onValue={(reference) => onSpeeds({ ...speeds, reference })} />
         <QuantityField label="Neue Drehzahl n₂" units={units.speed} value={speeds.adjusted} onValue={(adjusted) => onSpeeds({ ...speeds, adjusted })} />
-        {field('q', 'Volumenstrom Q₁', units.flow, project.flow)}{field('h', 'Förderhöhe H₁', units.length, result?.head)}{field('p', 'Leistung P₁ (optional)', units.power)}</div>
+        {field('q', 'Volumenstrom Q₁', units.flow, referencePoint?.flow ?? project.flow)}{field('h', 'Förderhöhe H₁', units.length, referencePoint?.head ?? result?.head)}{field('p', 'Leistung P₁ (optional)', units.power)}</div>
+      {onAddCurve && <div className="pump-actions"><Button variant="secondary" onClick={onAddCurve}>Pumpenkennlinie eingeben</Button></div>}
+      <p className="field-description">Die Ähnlichkeitsparabel verbindet entsprechende Punkte bei verschiedenen Drehzahlen. Der neue Betriebspunkt liegt dort, wo die umgerechnete Pumpenkennlinie die Anlagenkennlinie schneidet.</p>
+      {renderChart(reference, estimate?.flow)}
       <Numbers values={[[ 'Volumenstrom Q₂ am ähnlichen Punkt', estimate && estimate.flow * 3600, 'm³/h'], ['Förderhöhe H₂ am ähnlichen Punkt', estimate?.head, 'm'], ['Leistung P₂ am ähnlichen Punkt', estimate?.power === undefined ? undefined : estimate.power / 1000, 'kW']]} />
+      {adjusted?.points?.map(({ flow, head }, index) => <Numbers key={flow} values={[[`Volumenstrom am neuen Betriebspunkt ${index + 1}`, flow * 3600, 'm³/h'], [`Förderhöhe am neuen Betriebspunkt ${index + 1}`, head, 'm']]} />)}
+      {adjusted?.message && <p className="field-description">{adjusted.message}</p>}
     </div>
   );
 }
@@ -104,9 +121,13 @@ export function EnergyPanel({ project, result }: ProjectContext) {
   return (
     <div className="pump-stack">
       <Numbers values={figures} />
+      <div className="pump-live-calculation">
+        <TraceMath value="P_hyd = ρ · g · Q · Hₐ" />
+        {hydraulic && result && project.fluid.density !== undefined && <TraceMath value={`= ${fmt(project.fluid.density)} kg/m³ · ${gravity} m/s² · ${fmt(result.flow)} m³/s · ${fmt(result.head)} m = ${fmt(hydraulic.hydraulic / 1000)} kW`} />}
+      </div>
       <details className="pump-disclosure"><summary>Wirkungsgrade und Betriebsdauer</summary>
         <div className="pump-stack">
-          <p className="pump-description">Die Wirkungsgrade bestimmen Wellenleistung und elektrische Leistung. Mit der Betriebsdauer lässt sich zusätzlich der Stromverbrauch in kWh berechnen.</p>
+          <p className="field-description">Die Wirkungsgrade bestimmen Wellenleistung und elektrische Leistung. Mit der Betriebsdauer lässt sich zusätzlich der Stromverbrauch in kWh berechnen.</p>
           <div className="pump-fields pump-form-row">{field('eta', 'Pumpenwirkungsgrad ηₚ', units.percent)}{field('drive', 'Antriebswirkungsgrad ηₐ', units.percent)}{field('duration', 'Betriebsdauer t', time)}</div>
           {result && !power && <WarningBox>Für den Pumpenbetrieb muss die Förderhöhe nichtnegativ sein. Wirkungsgrade müssen grösser als null und höchstens 100 % sein. Die Betriebsdauer muss mindestens 0 betragen.</WarningBox>}
         </div>
@@ -131,6 +152,8 @@ export function NpshPanel({ project, result }: ProjectContext) {
   const speed = fromInlet ? result?.inlet?.velocity : undefined;
   const data = npsh(value('rho', project.fluid.density), value(`${key}Pressure`, pressure), value('vapour', project.fluid.vaporPressure),
     value(`${key}Speed`, speed), fromInlet ? value('z', elevation) : 0, fromInlet ? value('loss', suction) : 0, value('required'));
+  const npsh3 = value('npsh3');
+  const margin3 = data && finite(npsh3) && npsh3 >= 0 ? data.available - npsh3 : undefined;
   return (
     <div className="pump-stack">
       <SelectField label="NPSH-Berechnungsbezug" value={source} onChange={(event) => setSource(event.currentTarget.value)}><option value="flange">Direkt am Saugflansch</option><option value="inlet">Vom Eintritt bis zum Saugflansch</option></SelectField>
@@ -140,7 +163,16 @@ export function NpshPanel({ project, result }: ProjectContext) {
         {fromInlet && <>{field('z', 'Höhendifferenz zₑ − zₛ', units.length, elevation)}{field('loss', 'Verluste bis zum Saugflansch', units.length, suction)}</>}
         {field('required', 'NPSH erforderlich laut Kennlinie (optional)', units.length)}</div>
       <Numbers values={[[ 'NPSH verfügbar', data?.available, 'm'], ['Differenz zu NPSH erforderlich', data?.margin, 'm']]} />
-      <p className="pump-description">Der Rechner verwendet die Mitte des Saugflanschs als Höhenbezug. Prüfe, dass der erforderliche NPSH-Wert der Pumpe für den gleichen Betriebspunkt und Höhenbezug gilt.</p>
+      <details className="pump-disclosure"><summary>NPSH₃ · 3 % Förderhöhenabfall</summary>
+        <div className="pump-stack">
+          <p className="field-description">NPSH₃ ist der Herstellerwert, bei dem Kavitation die Förderhöhe der ersten Stufe um 3 % senkt. Verwende den Wert für denselben Betriebspunkt und Höhenbezug.</p>
+          {field('npsh3', 'NPSH₃ laut Pumpenkennlinie', units.length)}
+          {finite(npsh3) && npsh3 < 0 && <WarningBox>Gib einen NPSH₃-Wert ab 0 m ein.</WarningBox>}
+          <Numbers values={[[ 'Differenz zwischen NPSH verfügbar und NPSH₃', margin3, 'm']]} />
+          {margin3 !== undefined && margin3 <= 0 && <WarningBox>Die verfügbare Zulaufhöhe liegt am oder unter dem NPSH₃-Wert.</WarningBox>}
+        </div>
+      </details>
+      <p className="field-description">Der Rechner verwendet die Mitte des Saugflanschs als Höhenbezug. Verwende den erforderlichen NPSH-Wert für denselben Betriebspunkt und Höhenbezug.</p>
       {data && (data.available < 0 || (data.margin !== undefined && data.margin <= 0)) && <WarningBox>Die verfügbare Saughöhe ist unzureichend oder unterschreitet den eingegebenen Kennlinienwert.</WarningBox>}
     </div>
   );
@@ -166,8 +198,8 @@ export function PressurePanel({ project, result }: ProjectContext) {
     const start = remaining! + (section.id === firstAfterPump?.id ? result.head : 0);
     const end = start - section.lossHead;
     remaining = end;
-    const endPressure = pressureAtHead(end, project.fluid.density, section.velocity, pipe?.endElevation, project.fluid.atmosphericPressure);
-    return { section, end, endPressure };
+    const pressureAt = (head: number, elevation?: number) => pressureAtHead(head, project.fluid.density, section.velocity, elevation, project.fluid.atmosphericPressure);
+    return { section, end, startPressure: pressureAt(start, pipe?.startElevation), endPressure: pressureAt(end, pipe?.endElevation) };
   }) : [];
   return (
     <div className="pump-stack">
@@ -179,10 +211,10 @@ export function PressurePanel({ project, result }: ProjectContext) {
         {inverse ? field('h', 'Absolute Totalenergiehöhe hₜₒₜ', units.length, result?.inlet?.totalHead) : field('p', 'Statischer Druck absolut', units.pressure, result?.inlet?.absolutePressure)}</div>
       <Numbers values={[[ 'Totalenergiehöhe', head, 'm'], ['Statischer Druck absolut', pressure && pressure.absolute / 1000, 'kPa'], ['Statischer Druck relativ', pressure && pressure.relative / 1000, 'kPa'], ['Geschwindigkeitsdruck', pressure && pressure.dynamic / 1000, 'kPa']]} />
       {pressure && pressure.absolute < 0 && <WarningBox>Die angegebenen Werte ergeben einen negativen Absolutdruck. Prüfe Druckbezug, Höhe und Geschwindigkeit.</WarningBox>}
-      {profile.length > 0 && <details className="pump-disclosure"><summary>Druckverlauf am Ende der Rohrabschnitte</summary>
-        <div className="pump-stack"><p className="pump-description">Die Pumpe liegt nach den saugseitigen Abschnitten und erhöht dort die Totalenergiehöhe. Für den statischen Druck an einem Abschnittsende braucht es dessen geodätische Endhöhe.</p>
-          <DataTable caption="Druck und Totalenergie entlang der Anlage"><thead><tr><th scope="col">Abschnitt</th><th scope="col">Totalenergiehöhe [m]</th><th scope="col">Statischer Absolutdruck [kPa]</th></tr></thead><tbody>
-            {profile.map(({ section, end, endPressure }) => <tr key={section.id}><th scope="row">{section.name}</th><td>{fmt(end)}</td><td>{endPressure ? fmt(endPressure.absolute / 1000) : 'Endhöhe fehlt'}</td></tr>)}
+      {profile.length > 0 && <details className="pump-disclosure"><summary>Druckverlauf entlang der Rohrabschnitte</summary>
+        <div className="pump-stack"><p className="field-description">Die Pumpe erhöht die Totalenergiehöhe nach den saugseitigen Abschnitten. Die Anfangs- und Endhöhen bestimmen den örtlichen statischen Druck.</p>
+          <DataTable caption="Druck und Totalenergie entlang der Anlage"><thead><tr><th scope="col">Abschnitt</th><th scope="col">Totalenergiehöhe am Ende [m]</th><th scope="col">Absolutdruck am Anfang [kPa]</th><th scope="col">Absolutdruck am Ende [kPa]</th></tr></thead><tbody>
+            {profile.map(({ section, end, startPressure, endPressure }) => <tr key={section.id}><th scope="row">{section.name}</th><td>{fmt(end)}</td><td>{startPressure ? fmt(startPressure.absolute / 1000) : 'Anfangshöhe fehlt'}</td><td>{endPressure ? fmt(endPressure.absolute / 1000) : 'Endhöhe fehlt'}</td></tr>)}
           </tbody></DataTable></div>
       </details>}
     </div>
@@ -204,16 +236,34 @@ function Triangle({ title, data }: { title: string; data: NonNullable<ReturnType
     </svg></figure>;
 }
 
-export function ImpellerPanel() {
-  const { field, value } = useFields();
-  const inlet = velocityTriangle(value('n'), value('d1'), value('cu1'), value('cm1'));
-  const outlet = velocityTriangle(value('n'), value('d2'), value('cu2'), value('cm2'));
+const impellerFields = [
+  ['n', 'Drehzahl', units.speed], ['d1', 'Eintrittsdurchmesser D₁', units.length], ['d2', 'Austrittsdurchmesser D₂', units.length],
+  ['cu1', 'Tangentialkomponente cᵤ₁', units.velocity], ['cm1', 'Meridiankomponente cₘ₁', units.velocity],
+  ['cu2', 'Tangentialkomponente cᵤ₂', units.velocity], ['cm2', 'Meridiankomponente cₘ₂', units.velocity],
+] as const;
+
+export type ImpellerInputs = Partial<Record<typeof impellerFields[number][0], number | undefined>>;
+
+export function impellerCalculations(values: ImpellerInputs) {
+  const inlet = velocityTriangle(values.n, values.d1, values.cu1, values.cm1);
+  const outlet = velocityTriangle(values.n, values.d2, values.cu2, values.cm2);
+  return {
+    inlet,
+    outlet,
+    eulerInlet: inlet ?? velocityTriangle(values.n, values.d1, values.cu1, 0),
+    eulerOutlet: outlet ?? velocityTriangle(values.n, values.d2, values.cu2, 0),
+  };
+}
+
+export function ImpellerPanel({ values, onChange }: { values: ImpellerInputs; onChange: (values: ImpellerInputs) => void }) {
+  const { inlet, outlet, eulerInlet, eulerOutlet } = impellerCalculations(values);
   return (
     <div className="pump-stack">
-      <div className="pump-fields pump-form-row">{field('n', 'Drehzahl', units.speed)}{field('d1', 'Eintrittsdurchmesser D₁', units.length)}{field('d2', 'Austrittsdurchmesser D₂', units.length)}
-        {field('cu1', 'Tangentialkomponente cᵤ₁', units.velocity, 0)}{field('cm1', 'Meridiankomponente cₘ₁', units.velocity)}
-        {field('cu2', 'Tangentialkomponente cᵤ₂', units.velocity)}{field('cm2', 'Meridiankomponente cₘ₂', units.velocity)}</div>
-      <Numbers values={[[ 'Euler-Förderhöhe', eulerHead(inlet, outlet), 'm'], ['Relativgeschwindigkeit am Eintritt', inlet?.relative, 'm/s'], ['Relativgeschwindigkeit am Austritt', outlet?.relative, 'm/s']]} />
+      <div className="pump-fields pump-form-row">{impellerFields.map(([key, label, fieldUnits]) => (
+        <QuantityField key={key} label={label} units={fieldUnits} value={values[key]} onValue={(value) => onChange({ ...values, [key]: value })}
+          description={key === 'cu1' ? 'Die Voreinstellung 0 m/s entspricht einem Eintritt ohne Vordrall.' : undefined} />
+      ))}</div>
+      <Numbers values={[[ 'Euler-Förderhöhe', eulerHead(eulerInlet, eulerOutlet), 'm'], ['Relativgeschwindigkeit am Eintritt', inlet?.relative, 'm/s'], ['Relativgeschwindigkeit am Austritt', outlet?.relative, 'm/s']]} />
       {(inlet || outlet) && <div className="pump-fields">{inlet && <Triangle title="Geschwindigkeitsdreieck am Eintritt" data={inlet} />}{outlet && <Triangle title="Geschwindigkeitsdreieck am Austritt" data={outlet} />}</div>}
     </div>
   );
@@ -231,7 +281,7 @@ export function ViscosityPanel({ project }: ProjectContext) {
     <div className="pump-stack">
       <div className="pump-fields pump-form-row">{field('nu', 'Vergleichswert kinematische Viskosität', units.kinematicViscosity)}</div>
       <Numbers values={[[ 'Gesamtverluste im aktuellen Medium', current?.lossHead, 'm'], ['Gesamtverluste bei eingegebener Viskosität', comparison?.lossHead, 'm']]} />
-      <p className="pump-description">Die Vergleichsrechnung ändert die Rohrreibung in Abschnitten mit automatischem λ. Sie setzt ein homogenes newtonsches Medium voraus.</p>
+      <p className="field-description">Die Vergleichsrechnung ändert die Rohrreibung in Abschnitten mit automatischem λ. Sie setzt ein homogenes newtonsches Medium voraus.</p>
       <details className="pump-disclosure"><summary>Feststoffe und Mischungsdichte</summary>
         <div className="pump-stack"><div className="pump-fields pump-form-row">{field('liquid', 'Flüssigkeitsdichte ρF', units.density, project.fluid.density)}{field('solid', 'Feststoffdichte ρS', units.density, project.fluid.solidsDensity)}
           {field('fraction', 'Feststoffanteil am Volumen φ', units.percent, project.fluid.solidsFraction)}</div>

@@ -1,10 +1,13 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
 import { DataTable } from '../../components/ToolContent';
-import { createPipe, newId, type LossElement, type LossKind, type PipeSegment } from './model';
+import { createPipe, newId, type HydraulicProject, type LossElement, type LossKind, type PipeSegment } from './model';
+import { positionPipe } from './pipeOrder';
+import { PipeSketch } from './PipeSketch';
 import { createFitting, lossCatalog } from './referenceData';
 import { QuantityField } from './QuantityField';
+import { finite } from './specialHydraulics';
 import { formatNumber, units } from './units';
 import { useValidationFields } from './validationFields';
 
@@ -136,8 +139,6 @@ function PipeFields({ pipe, onChange }: { pipe: PipeSegment; onChange: (pipe: Pi
         <QuantityField label="Rohrleitungslänge L" field={`${field}.length`} value={pipe.length} units={units.length} onValue={(length) => onChange({ ...pipe, length })} />
         <QuantityField label="Rohrinnendurchmesser D" field={`${field}.diameter`} value={pipe.diameter} units={millimetresFirst} onValue={(diameter) => onChange({ ...pipe, diameter })} />
         <InputField label="Material" value={pipe.material} onChange={(event) => onChange({ ...pipe, material: event.currentTarget.value })} />
-        <QuantityField label="Geodätische Anfangshöhe" value={pipe.startElevation} units={units.length} onValue={(startElevation) => onChange({ ...pipe, startElevation })} />
-        <QuantityField label="Geodätische Endhöhe" value={pipe.endElevation} units={units.length} onValue={(endElevation) => onChange({ ...pipe, endElevation })} />
         <SelectField label="Darcy-Rohrreibungsbeiwert λ" value={pipe.frictionMode} onChange={(event) => onChange({ ...pipe, frictionMode: event.currentTarget.value as PipeSegment['frictionMode'] })}>
           <option value="auto">Automatisch aus Reynolds-Zahl und Rauheit</option>
           <option value="manual">Manuell eingeben</option>
@@ -148,21 +149,40 @@ function PipeFields({ pipe, onChange }: { pipe: PipeSegment; onChange: (pipe: Pi
           <QuantityField label="Rohrreibungsbeiwert λ" field={`${field}.frictionFactor`} value={pipe.frictionFactor} onValue={(frictionFactor) => onChange({ ...pipe, frictionFactor })} />
         )}
       </InputSection>
+      <InputSection title="Höhen des Rohrabschnitts" description="Anfang und Ende beziehen sich auf dasselbe Nullniveau wie die Bilanzgrenzen. Die Rohrhöhen dienen dem lokalen Druckverlauf. Für die gesamte Förderhöhe zählt die Differenz zwischen Anlageneintritt und -austritt.">
+        <QuantityField label="Geodätische Anfangshöhe" value={pipe.startElevation} units={units.length} onValue={(startElevation) => onChange({ ...pipe, startElevation })} />
+        <QuantityField label="Geodätische Endhöhe" value={pipe.endElevation} units={units.length} onValue={(endElevation) => onChange({ ...pipe, endElevation })} />
+        {finite(pipe.startElevation) && finite(pipe.endElevation) && <p className="field-description">Höhenunterschied des Abschnitts Δz = {formatNumber(pipe.endElevation - pipe.startElevation)} m</p>}
+      </InputSection>
       <FittingEditor fittings={pipe.fittings} onChange={(fittings) => onChange({ ...pipe, fittings })} />
     </div>
   );
 }
 
-export function PipeEditor({ pipes, onChange }: { pipes: PipeSegment[]; onChange: (pipes: PipeSegment[]) => void }) {
+export function PipeEditor({ pipes, onChange, sketch }: { pipes: PipeSegment[]; onChange: (pipes: PipeSegment[]) => void; sketch?: HydraulicProject }) {
   const validation = useValidationFields();
   const editorId = useId();
   const [editingId, setEditingId] = useState<string>();
+  const [fromSketch, setFromSketch] = useState<string>();
+  const editor = useRef<HTMLDivElement>(null);
   const selectedIndex = pipes.findIndex((pipe) => pipe.id === editingId);
   const selected = pipes[selectedIndex];
 
+  useEffect(() => {
+    if (!fromSketch || fromSketch !== editingId) return;
+    editor.current?.scrollIntoView({ block: 'start' });
+    editor.current?.focus({ preventScroll: true });
+    setFromSketch(undefined);
+  }, [fromSketch, editingId]);
+
+  function canMove(offset: number) {
+    const next = pipes[selectedIndex + offset];
+    return Boolean(next && (!sketch || (next.side === 'suction') === (selected?.side === 'suction')));
+  }
+
   function move(offset: number) {
     const target = selectedIndex + offset;
-    if (selectedIndex < 0 || target < 0 || target >= pipes.length) return;
+    if (!canMove(offset)) return;
 
     const ordered = [...pipes];
     [ordered[selectedIndex], ordered[target]] = [ordered[target], ordered[selectedIndex]];
@@ -171,6 +191,8 @@ export function PipeEditor({ pipes, onChange }: { pipes: PipeSegment[]; onChange
 
   return (
     <div className="pump-stack">
+      {sketch && <PipeSketch project={sketch} onMove={(id, side, before) => onChange(positionPipe(pipes, id, side, before))}
+        onEdit={(id) => { setEditingId(id); setFromSketch(id); }} />}
       {pipes.length > 0 && (
         <DataTable caption="Rohrleitungsabschnitte in Strömungsrichtung">
           <thead><tr><th scope="col">Abschnitt</th><th scope="col">Anlagenseite</th><th scope="col">Knoten</th><th scope="col">L (m)</th><th scope="col">D (mm)</th><th scope="col">Status</th><th scope="col">Bearbeitung</th></tr></thead>
@@ -208,10 +230,10 @@ export function PipeEditor({ pipes, onChange }: { pipes: PipeSegment[]; onChange
         }}>Rohrabschnitt hinzufügen</Button>
       </div>
       {selected && (
-        <div className="pump-stack" id={editorId}>
+        <div className="pump-stack" id={editorId} ref={editor} tabIndex={-1}>
           <div className="pump-actions">
-            <Button variant="secondary" disabled={selectedIndex === 0} onClick={() => move(-1)}>Nach oben</Button>
-            <Button variant="secondary" disabled={selectedIndex === pipes.length - 1} onClick={() => move(1)}>Nach unten</Button>
+            <Button variant="secondary" disabled={!canMove(-1)} onClick={() => move(-1)}>Nach oben</Button>
+            <Button variant="secondary" disabled={!canMove(1)} onClick={() => move(1)}>Nach unten</Button>
             <Button variant="secondary" onClick={() => {
               const copy = { ...selected, id: newId(), name: `${selected.name || 'Rohrleitung'} (Kopie)`, fittings: selected.fittings.map((fitting) => ({ ...fitting, id: newId() })) };
               setEditingId(copy.id);
@@ -222,7 +244,10 @@ export function PipeEditor({ pipes, onChange }: { pipes: PipeSegment[]; onChange
               onChange(pipes.filter((pipe) => pipe.id !== selected.id));
             }}>Abschnitt entfernen</Button>
           </div>
-          <PipeFields key={selected.id} pipe={selected} onChange={(next) => onChange(pipes.map((pipe) => pipe.id === selected.id ? next : pipe))} />
+          <PipeFields key={selected.id} pipe={selected} onChange={(next) => {
+            const updated = pipes.map((pipe) => pipe.id === selected.id ? next : pipe);
+            onChange(sketch && (next.side === 'suction') !== (selected.side === 'suction') ? positionPipe(updated, next.id, next.side) : updated);
+          }} />
         </div>
       )}
     </div>

@@ -20,7 +20,7 @@ export function InversePanel({ project, onChange }: { project: HydraulicProject;
     <details className="pump-disclosure" onToggle={(event) => setActive(event.currentTarget.open)}>
       <summary>Optional · Volumenstrom, Durchmesser oder Rauheit aus Förderhöhe</summary>
       <div className="pump-stack">
-        <p className="pump-description">Beispiel: Eine Pumpe liefert 10 m Förderhöhe. Diese Rechnung sucht den Volumenstrom, bei dem die modellierte Anlage 10 m benötigt. Du kannst stattdessen den Durchmesser oder die Rauheit eines Abschnitts suchen. Das Projekt übernimmt das Ergebnis erst auf deine Bestätigung.</p>
+        <p className="field-description">Beispiel: Eine Pumpe liefert 10 m Förderhöhe. Diese Rechnung sucht den Volumenstrom, bei dem die modellierte Anlage 10 m benötigt. Du kannst stattdessen den Durchmesser oder die Rauheit eines Abschnitts suchen. Das Projekt übernimmt das Ergebnis erst auf deine Bestätigung.</p>
         <InputSection title="Förderhöhe und Suchbereich" description="Minimum und Maximum geben vor, in welchem Bereich nach dem passenden Wert gesucht wird. Für reine Schwerkraftförderung kann die Pumpenförderhöhe 0 m sein.">
           <SelectField label="Gesuchte Grösse aus Förderhöhe" value={target} onChange={(event) => { setTarget(event.currentTarget.value); setOptions({ head: options.head }); }}>
             <option value="">Volumenstrom Q</option>

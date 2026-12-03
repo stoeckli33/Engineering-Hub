@@ -1,9 +1,9 @@
 import { createElement, type ReactNode } from 'react';
 
-const measurement = /([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?: (m\/\(m³\/s\)²|m³\/s|m²\/s|kg\/m³|N\/m³|m\/s²?|Pa·s|m²|m³|Pa|m))?/u;
+const measurement = /([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?: (m\/\(m³\/s\)²|m³\/s|m²\/s|kg\/m³|N\/m³|m\/s²?|Pa·s|m²|m³|kPa|kWh|kW|Pa|W|m))?/u;
 const terms = new RegExp(`${measurement.source}|[()=≈+−·/√²³]|[^\\s()=≈+−·/√²³]+`, 'gu');
 const relations = new Set(['=', '≈', '+', '−', '·']);
-const mathNode = (tag: 'mrow' | 'mo' | 'msqrt' | 'mn' | 'mi' | 'mtext' | 'msup' | 'mfrac', key: number | null, ...children: ReactNode[]) => createElement(tag, { key }, ...children);
+const mathNode = (tag: 'mrow' | 'mo' | 'msqrt' | 'mn' | 'mi' | 'mtext' | 'msup' | 'msub' | 'mfrac', key: number | null, ...children: ReactNode[]) => createElement(tag, { key }, ...children);
 
 function renderMath(tokens: readonly string[]): ReactNode {
   const nodes: { marked: ReactNode; bare?: ReactNode }[] = [];
@@ -29,8 +29,9 @@ function renderMath(tokens: readonly string[]): ReactNode {
     } else if (relations.has(token)) atom = mathNode('mo', key, token);
     else {
       const parsed = token?.match(measurement);
+      const [symbol, subscript] = token?.split('_') ?? [];
       atom = parsed && parsed[0] === token ? parsed[2] ? mathNode('mrow', key, mathNode('mn', null, parsed[1]), mathNode('mtext', null, `\u00a0${parsed[2]}`))
-        : mathNode('mn', key, parsed[1]) : mathNode('mi', key, token);
+        : mathNode('mn', key, parsed[1]) : subscript ? mathNode('msub', key, mathNode('mi', null, symbol), mathNode('mi', null, subscript)) : mathNode('mi', key, token);
     }
     const power = tokens[cursor];
     if (power === '²' || power === '³') {
@@ -52,7 +53,7 @@ function renderMath(tokens: readonly string[]): ReactNode {
 }
 
 export function TraceMath({ value }: { value: string }) {
-  if (!/[=≈+−·/0-9]/.test(value)) return <p>{value}</p>;
+  if (/^Bilanzgrenze\b/.test(value)) return <p>{value}</p>;
   // Keep numbers with their units together and allow breaks at outer operators.
   const groups: string[][] = [[]];
   let depth = 0;

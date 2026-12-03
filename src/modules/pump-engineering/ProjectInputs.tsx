@@ -57,7 +57,7 @@ function FluidInputs({ fluid, showAtmosphere, onChange }: { fluid: Fluid; showAt
         ))}
       </div>
       <details className="pump-disclosure" open={validation.has('fluid.vaporPressure') || validation.has('fluid.solidsFraction') || undefined}>
-        <summary>Optionale Stoffwerte</summary>
+        <summary>Optionale Stoffwerte<span className="field-description pump-summary-description">Ergänze bei Bedarf Temperatur, Dampfdruck oder Feststoffdaten für die Zusatzrechnungen.</span></summary>
         <InputSection title="Stoffwerte für weiterführende Berechnungen" description="Diese Werte werden im Projekt gespeichert. Die Anlagenberechnung verwendet derzeit die Stoffwerte eines homogenen Newtonschen Mediums.">
           <QuantityField label="Temperatur" value={fluid.temperature} units={units.temperature} onValue={(temperature) => onChange({ ...fluid, temperature })} />
           <QuantityField label="Dampfdruck pᵥ (absolut)" field="fluid.vaporPressure" value={fluid.vaporPressure} units={absolutePressureUnits} onValue={(vaporPressure) => onChange({ ...fluid, vaporPressure })} />
@@ -164,11 +164,11 @@ export function ProjectInputs({ project, onChange }: ProjectInputsProps) {
         </SelectField>
       </InputSection>
       <FluidInputs fluid={project.fluid} showAtmosphere={needsReference} onChange={(fluid) => onChange({ ...project, fluid })} />
-      {closedLoop ? <p className="pump-description">Im geschlossenen Kreislauf beginnt und endet die Gesamtbilanz am selben Punkt. Die geodätische Höhendifferenz und die Druckdifferenz fallen weg. Die Pumpe deckt die Rohr- und Einbauverluste.</p> : <>
+      {closedLoop ? <p className="field-description">Im geschlossenen Kreislauf beginnt und endet die Gesamtbilanz am selben Punkt. Höhen- und Druckdifferenz heben sich auf. Die Pumpe deckt die Rohr- und Einbauverluste.</p> : <>
         <BoundaryInputs boundary={project.inlet} position="inlet" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={project.target === 'inlet-pressure'} onChange={(inlet) => onChange({ ...project, inlet })} />
         <BoundaryInputs boundary={project.outlet} position="outlet" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={project.target === 'outlet-pressure'} onChange={(outlet) => onChange({ ...project, outlet })} />
       </>}
-      <details className="pump-disclosure" open={validation.has('loop.') || undefined}><summary>Pumpenaufstellung</summary>
+      <details className="pump-disclosure" open={validation.has('loop.') || undefined}><summary>Pumpenaufstellung<span className="field-description pump-summary-description">Die Höhe der Saugflanschmitte dient als Bezug für die NPSH-Berechnung.</span></summary>
         <div className="pump-stack">
           <QuantityField label="Höhe der Saugflanschmitte zₛ" description="Verwende das gleiche Nullniveau wie für Eintritt und Austritt. Setzt du den Flüssigkeitsspiegel des Saugbehälters auf 0 m, liegt der Flansch darüber bei positivem zₛ und darunter bei negativem zₛ. Die Differenz zₑ − zₛ geht in die NPSH-Berechnung ein." value={project.pumpElevation} units={units.length} onValue={(pumpElevation) => onChange({ ...project, pumpElevation })} />
           {closedLoop && <>

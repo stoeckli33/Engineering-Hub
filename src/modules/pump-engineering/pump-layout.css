@@ -101,6 +101,8 @@
   overflow-wrap: anywhere;
 }
 
+.pump-summary-description { display: block; font-weight: 400; margin-block-start: var(--space-1); }
+
 .pump-disclosure[open] > :not(summary) {
   margin-block-start: var(--space-4);
 }
@@ -134,16 +136,19 @@
 
 .pump-project-name { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .pump-project-name .input-field { flex: 1 1 18rem; }
+.pump-project-name .input-field:has(.pump-project-control) > .field-label { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
 .pump-project-name a { min-block-size: 2.75rem; display: inline-flex; align-items: center; font-size: 0.9rem; }
 .pipe-wide { grid-column: 1 / -1; }
 .pipe-sketch { margin: 0; min-inline-size: 0; }
 .pipe-sketch-path { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: var(--space-2); margin-block: var(--space-3) 0; padding: 0; }
 .pipe-sketch-path > li { min-inline-size: 0; overflow-wrap: anywhere; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-small); }
-.pipe-sketch-path > li:not(:last-child) { position: relative; padding-inline-end: var(--space-5); border-inline-end-color: var(--color-accent); }
-.pipe-sketch-path > li:not(:last-child)::after { content: '→' / ''; position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-1); color: var(--color-accent); }
-@media (max-width: 38rem) {
-  .pipe-sketch-path > li:not(:last-child)::after { content: '↓' / ''; }
-}
+.pipe-sketch-flow { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
+.pipe-sketch-lane { min-inline-size: 0; padding: var(--space-2); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-medium); }
+.pipe-sketch-lane .pipe-sketch-path { margin-block-start: var(--space-2); }
+.pipe-sketch-segment { cursor: grab; background: var(--color-surface); }
+.pipe-sketch-segment > .button { justify-self: start; max-inline-size: 100%; overflow-wrap: anywhere; }
+.pipe-sketch-end { padding: var(--space-1); border-radius: var(--radius-small); }
+.pipe-sketch [data-drop-active='true'] { outline: 2px solid var(--color-accent); background: var(--color-accent-soft); }
 .pipe-sketch-node { display: flex; align-items: center; gap: var(--space-1); color: var(--color-accent); }
 .pipe-sketch-segment, .pipe-sketch-segment ul { display: grid; gap: var(--space-1); }
 .pipe-sketch-segment ul { margin: 0; padding: 0; list-style: none; }
@@ -162,8 +167,15 @@
 .pump-issues[data-invalid='true'] h3 { color: var(--color-error); }
 .pump-status[data-severity='missing'] { color: var(--color-error); }
 .trace-math { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); margin-block: var(--space-1); font-size: clamp(0.72rem, 3.2vw, 1rem); }
+.pump-live-calculation { display: grid; gap: var(--space-1); min-inline-size: 0; }
+.pump-live-math, .pump-live-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-inline-size: 0; }
+.pump-live-item, .pump-live-term { max-inline-size: 100%; }
+.pump-live-math math { font-size: inherit; }
+.pump-live-term { display: inline-block; position: relative; min-inline-size: 0; }
+.pump-live-term[data-cancelled='true']::after { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; border-block-start: 2px solid var(--color-error); pointer-events: none; }
+.pump-live-fraction { display: grid; justify-items: center; min-inline-size: 0; max-inline-size: 100%; }
+.pump-live-fraction > :first-child { border-block-end: 1px solid currentColor; }
 .pump-topic { scroll-margin-block-start: var(--space-3); }
-.pump-curve-data { min-block-size: 5.5rem; resize: vertical; max-inline-size: 100%; overflow-wrap: anywhere; }
 .velocity-triangle { min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-medium); }
 .velocity-triangle svg { display: block; inline-size: min(100%, 16rem); margin-inline: auto; }
 .velocity-triangle line { stroke: var(--series-color); stroke-width: 2.5; }
@@ -185,6 +197,7 @@
 .pump-curve .curve-cursor { stroke: var(--color-accent); stroke-dasharray: 3 3; }
 .pump-curve path[data-series] { fill: none; stroke: var(--series-color); }
 .pump-curve circle[data-series] { fill: var(--series-color); }
+.pump-curve .curve-measurement[data-series] { fill: var(--color-surface); stroke: var(--series-color); stroke-width: 2; }
 .curve-legend { display: inline-flex; gap: var(--space-1); align-items: center; min-inline-size: 0; color: var(--series-color); overflow-wrap: anywhere; }
 [data-series='head'] { --series-color: var(--chart-head); }
 [data-series='staticHead'] { --series-color: var(--chart-static); }
@@ -196,3 +209,4 @@
 [data-series='point'] { --series-color: var(--chart-point); }
 [data-series='pump'] { --series-color: var(--chart-discharge); }
 [data-series='adjusted-pump'] { --series-color: var(--chart-suction); }
+[data-series='affinity'] { --series-color: var(--chart-fittings); }
