@@ -31,12 +31,11 @@ function OverviewCard({ entry }: { entry: RegistryEntry }) {
           {entry.icon}
         </span>
       )}
-      <h2 className="card-title" id={titleId}>{entry.title}</h2>
-      {entry.description && <p className="card-description" id={descriptionId}>{entry.description}</p>}
-      <span className="card-footer">
-        {entry.status && <StatusBadge status={entry.status} id={statusId} />}
-        <span className="card-arrow" aria-hidden="true">→</span>
-      </span>
+      <div className="card-content">
+        <h2 className="card-title" id={titleId}>{entry.title}</h2>
+        {entry.description && <p className="card-description" id={descriptionId}>{entry.description}</p>}
+        {entry.status && <span className="visually-hidden" id={statusId}><StatusBadge status={entry.status} /></span>}
+      </div>
     </Link>
   );
 }

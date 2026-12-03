@@ -17,6 +17,9 @@ interface EntryDetails {
   readonly path: RegistryPath;
   readonly category?: string;
   readonly status?: DevelopmentStatus;
+  readonly searchTerms?: readonly string[];
+  readonly synonyms?: readonly string[];
+  readonly searchContent?: readonly string[];
 }
 
 export interface CategoryEntry extends EntryDetails {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router';
-import { Button } from '../components/Button';
+import { IconButton } from '../components/IconButton';
 import { PageHeading, PageLayout } from '../components/PageLayout';
 import { OverviewPage } from '../pages/OverviewPage';
 import { ToolPage } from '../pages/ToolPage';
@@ -35,7 +35,7 @@ function RegistryPage({ entry, ancestors = [], themeToggle }: RegistryPageProps)
             </Link>
             <div className="site-header__actions">
               {themeToggle}
-              <Navigation root={toolRegistry} />
+              <Navigation root={toolRegistry} current={entry} ancestors={ancestors} />
             </div>
           </div>
         </header>
@@ -67,7 +67,7 @@ function RegistryContent({ entry }: Pick<RegistryPageProps, 'entry'>) {
     : <ToolPage title={entry.title} description={entry.description} status={entry.status} />;
 }
 
-export function App({ initialTheme = 'light' }: { initialTheme?: Theme }) {
+export function App({ initialTheme = 'dark' }: { initialTheme?: Theme }) {
   const [theme, setTheme] = useState(initialTheme);
   const dark = theme === 'dark';
 
@@ -78,9 +78,7 @@ export function App({ initialTheme = 'light' }: { initialTheme?: Theme }) {
   }
 
   const themeToggle = (
-    <Button variant="secondary" className="theme-toggle" aria-pressed={dark} onClick={toggleTheme}>
-      Dunkelmodus
-    </Button>
+    <IconButton icon={dark ? 'sun' : 'moon'} label={dark ? 'Light Sand aktivieren' : 'Dark Anthracite aktivieren'} onClick={toggleTheme} />
   );
 
   return (

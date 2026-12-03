@@ -10,6 +10,13 @@
 - Begründe Änderungen an globalen Komponenten und prüfe ihre Auswirkungen auf andere Module.
 - Nimm keine unbeauftragten Änderungen an anderen Anwendungen vor. Kläre grundlegende Architekturänderungen vor der Umsetzung ab.
 
+## Design und Interaktion
+
+- Verwende die semantischen Farb-, Grössen- und Bewegungstokens in `src/styles/design-system.css`. Prüfe neue Oberflächen in Dark Anthracite und Light Sand einschliesslich Fokus-, Status- und deaktivierter Zustände.
+- Verwende das gemeinsame Kartenraster und `Button` oder `IconButton` für neue Aktionen. Nutze die gemeinsamen Glas- und Presszustände. Verzichte bei Eingaben, Schiebereglern und Tabellen auf eigene Skalierungsanimationen.
+- Erhalte sichtbaren Tastaturfokus, Touch-Bedienung, WCAG-AA-Kontraste und `prefers-reduced-motion`. Glaseffekte benötigen eine lesbare Oberfläche als Fallback.
+- Pflege Navigation und lokale Suche gemeinsam über das Tool-Register. Ergänze bei Bedarf `searchTerms`, `synonyms` und `searchContent` am Registereintrag.
+
 ## Prüfung vor Abschluss
 
 Prüfe nach jeder Erweiterung die bestehenden Funktionen mit den automatisierten Tests und überprüfe die Typen sowie den Produktions-Build.

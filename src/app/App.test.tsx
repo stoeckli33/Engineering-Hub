@@ -28,7 +28,7 @@ describe('tool registry', () => {
     for (const { entry } of registryRoutes) {
       const markup = renderRoute(entry.path);
       const navClass = entry === toolRegistry ? 'site-navigation__home' : 'site-navigation__link';
-      const titleMarkup = renderToStaticMarkup(<>{entry.title}</>);
+      const titleMarkup = renderToStaticMarkup(<>{entry.kind === 'category' && entry !== toolRegistry && entry.children.length > 0 ? `Übersicht ${entry.title}` : entry.title}</>);
       const activeLink = markup.match(new RegExp(`<a aria-current="page" class="${navClass} active"[^>]*>[^<]*</a>`));
 
       expect(markup).not.toContain('<h1 class="page-title">Seite nicht gefunden</h1>');

@@ -38,6 +38,10 @@ Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bün
 
 ## Architektur
 
+Dark Anthracite ist das Startdesign. Der Schalter in der Kopfzeile wechselt zu Light Sand und speichert die Auswahl im Browser. Farbpaletten, Kartengrössen und Animationen sind zentral definiert. [Designsystem](src/styles/design-system.css)
+
+Navigation und lokale Suche übernehmen neue Registereinträge automatisch. Optional ergänzen `searchTerms`, `synonyms` und `searchContent` den Suchindex. Die Suche lässt sich auch mit `Ctrl+K` oder `Cmd+K` öffnen. [Tool-Register](src/app/toolRegistry.ts)
+
 Das zentrale, typisierte Tool-Register bildet die Hierarchie der Kategorien, Unterkategorien und Anwendungen ab. Einträge beschreiben ID, Titel, Beschreibung, Symbol und Pfad. `category` verweist auf die ID der übergeordneten Kategorie. Kategorien können untergeordnete Einträge enthalten, Tools können ein Anwendungsmodul referenzieren. Routing, Navigation und Karten verwenden dieselben Registerdaten. Beim Hash-Routing steht der Pfad hinter `#` in der URL, damit sich auch tiefe Links auf einem statischen Host öffnen lassen. [Tool-Register](src/app/toolRegistry.ts)
 
 `OverviewPage` rendert das Dashboard und jede weitere Übersicht aus den übergebenen Einträgen. Die Kartenzahl folgt der Eintragsliste und hängt weder von der Kategorie noch von der Hierarchieebene ab.

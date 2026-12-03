@@ -2,11 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router';
 import { App } from './app/App';
-import { readTheme } from './app/theme';
 import './styles/design-system.css';
 
-const initialTheme = readTheme();
-document.documentElement.dataset.theme = initialTheme;
+const initialTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
