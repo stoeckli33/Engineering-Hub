@@ -58,7 +58,7 @@ function RegistryContent({ entry }: Pick<RegistryPageProps, 'entry'>) {
   }
 
   if (entry.kind === 'category') {
-    return <OverviewPage title={entry.title} description={entry.description} entries={entry.children} />;
+    return <OverviewPage key={entry.id} overviewId={entry.id} title={entry.title} description={entry.description} entries={entry.children} />;
   }
 
   const ToolModule = entry.module;
