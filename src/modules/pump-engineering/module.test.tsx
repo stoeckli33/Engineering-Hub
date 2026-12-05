@@ -16,7 +16,7 @@ describe('Pump Engineering navigation and default project', () => {
 
     expect(overview).toContain(`href="${projectOverviewPath}"`);
     expect(overview).toContain(`href="${systemCalculationPath}"`);
-    for (const { label } of pumpTopics) expect(overview).not.toContain(label);
+    for (const { id } of pumpTopics) expect(overview).not.toContain(`id="pump-${id}"`);
   });
 
   it('shows the analytical example and its live inputs on the direct calculator link', () => {
@@ -34,10 +34,14 @@ describe('Pump Engineering navigation and default project', () => {
     expect(calculator).toContain('>Zusätzliche Ergebnisse</summary>');
     expect(calculator).toContain('role="math"');
     for (const { id, label } of pumpTopics) {
-      if (id !== 'energie') expect(calculator).toContain(`<details id="pump-${id}" class="pump-disclosure pump-topic">`);
-      expect(calculator).toContain(label);
+      const start = calculator.indexOf(`<details id="pump-${id}" class="pump-disclosure pump-topic">`);
+      expect(start).toBeGreaterThan(0);
+      expect(calculator.slice(start, calculator.indexOf('</summary>', start))).toContain(label.replace('&', '&amp;'));
     }
-    expect(calculator).toContain('<dt>ηₚ</dt><dd>Pumpenwirkungsgrad</dd>');
+    expect(calculator).toContain('<dt>η_P</dt><dd>Pumpenwirkungsgrad</dd>');
+    const mainResults = calculator.slice(calculator.indexOf('pump-target-result'), calculator.indexOf('id="pump-laufradhydraulik"'));
+    expect(mainResults).toContain('Bernoulli');
+    expect(mainResults).not.toContain('Euler-Gleichung');
     expect(calculator).not.toContain('<details class="formula-group"');
     expect(calculator).not.toContain('Übungsaufgaben und Referenzberechnungen');
     expect(calculator).toContain('2.55');

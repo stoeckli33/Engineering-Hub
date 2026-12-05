@@ -1,7 +1,9 @@
-import { DataTable, FormulaBlock, ResultCard } from '../../components/ToolContent';
+import { CalculationStatus, type CalculationState } from '../../components/CalculationTemplate';
+import { DataTable } from '../../components/ToolContent';
+import { TraceResult } from './CalculationPreview';
 import { type SystemAnalysis, type SystemResult, type TraceStep } from './hydraulics';
 import type { HydraulicProject } from './model';
-import { TraceMath } from './TraceMath';
+import { PumpValues } from './PumpCalculationParts';
 import { formatNumber } from './units';
 
 export const targetLabels = {
@@ -29,22 +31,25 @@ export function AnalysisStatus({ analysis }: { analysis: SystemAnalysis }) {
   );
 }
 
+export function systemState(analysis: SystemAnalysis): CalculationState {
+  if (analysis.issues.some(({ severity }) => severity === 'error' || severity === 'critical')) return 'invalid';
+  return analysis.result ? 'valid' : 'pending';
+}
+
 export function SystemIssues({ analysis }: { analysis: SystemAnalysis }) {
-  if (!analysis.issues.length) return null;
   const hasInput = analysis.issues.some(({ fields }) => fields?.length);
-  const invalid = !analysis.result || hasInput || analysis.issues.some(({ severity }) => severity === 'critical');
-  return (
-    <aside className="pump-issues pump-stack" data-invalid={invalid} aria-live="polite">
-      <h3>{analysis.result ? 'Plausibilitätsprüfung' : 'Die Ergebnisse können noch nicht berechnet werden'}</h3>
-      {hasInput && <p>Prüfe die rot markierten Felder und Rohrabschnitte.</p>}
-      <AnalysisStatus analysis={analysis} />
-    </aside>
-  );
+  const state = systemState(analysis);
+  return <div className="pump-stack">
+    <CalculationStatus state={state}>{state === 'valid' ? 'Die Energiebilanz ist für die aktuellen Eingaben berechenbar.'
+      : state === 'invalid' ? 'Die Plausibilitätsprüfung meldet ungültige oder kritische Werte.'
+        : 'Für die Berechnung fehlen Eingaben.'} {hasInput ? 'Prüfe die markierten Felder und Rohrabschnitte.' : ''}</CalculationStatus>
+    {analysis.issues.length > 0 && <AnalysisStatus analysis={analysis} />}
+  </div>;
 }
 
 const fmt = formatNumber;
 
-export function ResultSummary({ result }: { result: SystemResult }) {
+export function ResultSummary({ result, state = 'valid' }: { result: SystemResult; state?: CalculationState }) {
   const extra = [
     ['Geodätischer Anteil', result.geodeticHead, 'm'], ['Druckhöhenanteil', result.pressureHead, 'm'],
     ['Geschwindigkeitshöhendifferenz', result.velocityHead, 'm'], ['Statische Förderhöhe', result.staticHead, 'm'],
@@ -57,7 +62,8 @@ export function ResultSummary({ result }: { result: SystemResult }) {
   const pressureResult = result.targetUnit === 'Pa';
   return (
     <>
-      <div className="pump-target-result"><ResultCard label={targetLabels[result.target]} value={fmt(pressureResult ? result.targetValue / 1000 : result.targetValue)} unit={pressureResult ? 'kPa' : 'm'} /></div>
+      <div className="pump-target-result"><PumpValues state={state} values={[[targetLabels[result.target], pressureResult ? result.targetValue / 1000 : result.targetValue,
+        pressureResult ? 'kPa' : 'm', true]]} /></div>
       <details className="pump-disclosure">
         <summary>Zusätzliche Ergebnisse</summary>
         <dl className="pump-extra-results">{extra.map(([label, value, unit]) => <div key={label}><dt>{label}</dt><dd>{fmt(value)} {unit}</dd></div>)}</dl>
@@ -115,23 +121,13 @@ export function DetailTables({ result }: { result: SystemResult }) {
   );
 }
 
-export function Rechenweg({ trace }: { trace: TraceStep[] }) {
+export function Rechenweg({ trace, state }: { trace: TraceStep[]; state?: CalculationState }) {
   return (
     <details className="pump-disclosure">
       <summary>Berechnung / Rechenweg</summary>
       <div className="pump-stack">
         <p className="field-description">Der Rechenweg zeigt zuerst die Formel, dann die eingesetzten Werte in SI-Einheiten und zuletzt das Ergebnis. Die Zahlen sind für die Anzeige gerundet.</p>
-        {trace.map((step, index) => (
-          <FormulaBlock key={`${step.label}-${index}`} title={step.label}>
-            <div className="pump-trace">
-              <TraceMath value={step.formula} />
-              <TraceMath value={step.substitution} />
-              <p><strong>{fmt(step.value)} {step.unit}</strong></p>
-              {step.note && <p>{step.note}</p>}
-              {step.source && <p>Quelle · {step.source}</p>}
-            </div>
-          </FormulaBlock>
-        ))}
+        {trace.map((step, index) => <TraceResult key={step.label + '-' + index} step={step} state={state} />)}
       </div>
     </details>
   );

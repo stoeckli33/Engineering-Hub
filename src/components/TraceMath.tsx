@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 
-const measurement = /([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?: (m\/\(m³\/s\)²|m³\/s|m²\/s|kg\/m³|N\/m³|m\/s²?|Pa·s|m²|m³|kPa|kWh|kW|Pa|W|m))?/u;
+const measurement = /([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?: (m\/\(m³\/s\)²|m³\/(?:s|h)|m²\/s|kg\/m³|rad\/s|N\/m³|m\/s²?|Pa·s|m²|m³|min⁻¹|kPa|kWh|kW|bar|Pa|W|m|s|%|°))?/u;
 const terms = new RegExp(`${measurement.source}|[()=≈+−·/√²³]|[^\\s()=≈+−·/√²³]+`, 'gu');
 const relations = new Set(['=', '≈', '+', '−', '·']);
 const mathNode = (tag: 'mrow' | 'mo' | 'msqrt' | 'mn' | 'mi' | 'mtext' | 'msup' | 'msub' | 'mfrac', key: number | null, ...children: ReactNode[]) => createElement(tag, { key }, ...children);

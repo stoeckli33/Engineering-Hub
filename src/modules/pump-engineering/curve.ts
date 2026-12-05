@@ -21,15 +21,18 @@ export function curveValues(project: HydraulicProject, flow: number) {
     if (side === 'suction') suction += section.lossHead;
     if (side === 'discharge') discharge += section.lossHead;
   }
-  if (project.resistance.mode === 'sections' && project.resistance.suctionPercent !== undefined) {
-    suction = discharge * project.resistance.suctionPercent / 100;
-  }
+  suction = result.lumpedSuctionHead ?? suction;
 
   return { head: result.head, staticHead: result.staticHead, dynamicHead: result.dynamicHead,
     pipe: project.resistance.mode === 'sections' ? pipe : undefined,
     fittings: project.resistance.mode === 'sections' ? fittings : undefined,
     suction: project.resistance.mode === 'sections' ? suction : undefined,
     discharge: project.resistance.mode === 'sections' ? discharge : undefined };
+}
+
+export function displayedCurveRange(project: HydraulicProject, flows: readonly number[] = []): [number, number] {
+  return flows.reduce<[number, number]>(([from, to], flow) => Number.isFinite(flow) && flow >= 0
+    ? [Math.min(from, flow), Math.max(to, flow)] : [from, to], defaultCurveRange(project));
 }
 
 export function hasFixedLoss(project: HydraulicProject) {

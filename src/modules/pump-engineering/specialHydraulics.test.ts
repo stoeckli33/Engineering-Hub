@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { curveValues } from './curve';
 import { positionPipe } from './pipeOrder';
 import { createExampleProject } from './project';
-import { affinityParabola, findPumpOperatingPoints, fitPumpCurve, scaleFittedCurve } from './pumpCharacteristics';
+import { affinityParabola, buildPumpCurve, findPumpOperatingPoints, pumpPointAt, scaleCurve } from './pumpCharacteristics';
 import { affinity, eulerHead, headAtPressure, mixture, npsh, pressureAtHead, pumpPower, velocityTriangle, waterHammer } from './specialHydraulics';
 
 describe('calculations on the integrated pump sections', () => {
@@ -50,30 +50,30 @@ describe('calculations on the integrated pump sections', () => {
     expect(waterHammer(1000, 1000, -2, 100, 1)).toMatchObject({ change: -2_000_000, rapid: false });
   });
 
-  it('fits a quadratic through entered pump points and intersects the installed system', () => {
+  it('interpolates the entered pump points and intersects the installed system', () => {
     const project = createExampleProject();
     const targetFlow = project.flow!;
     const targetHead = 12.5 * 2 ** 2 / (2 * 9.81);
-    const read = (flow: number) => 2 * targetHead - targetHead * (flow / targetFlow) ** 2;
+    const read = (flow: number) => 2 * targetHead - targetHead * flow / targetFlow;
     const anchors = [0, targetFlow / 2, targetFlow * 1.2].map((flow) => ({ flow, head: read(flow) }));
-    const { curve } = fitPumpCurve(anchors);
+    const { curve } = buildPumpCurve(anchors);
     expect(curve?.points[0].flow).toBe(0);
-    expect(curve?.headAt(targetFlow)).toBeCloseTo(targetHead);
-    const operating = findPumpOperatingPoints(project, curve!.anchors, curve!.headAt);
+    expect(pumpPointAt(curve!, targetFlow)?.head).toBeCloseTo(targetHead);
+    const operating = findPumpOperatingPoints(project, curve!);
     expect(operating.points).toHaveLength(1);
     expect(operating.points?.[0].flow).toBeCloseTo(targetFlow, 8);
-    expect(fitPumpCurve([anchors[0], anchors[0], anchors[1]]).curve).toBeUndefined();
+    expect(buildPumpCurve([anchors[0], anchors[0], anchors[1]]).curve).toBeUndefined();
   });
 
   it('compares the transformed curve with the system and draws the corresponding-point parabola', () => {
     const project = createExampleProject();
     const head = 12.5 * 2 ** 2 / (2 * 9.81);
     const rows = [0, 0.016, 0.025].map((flow) => ({ flow, head }));
-    const { curve } = fitPumpCurve(rows);
-    const scaled = scaleFittedCurve(curve!, 1000, 2000);
-    expect(scaled?.headAt(0.05)).toBeCloseTo(4 * head);
-    expect(findPumpOperatingPoints(project, scaled!.anchors, scaled!.headAt).points?.[0].flow).toBeCloseTo(2 * project.flow!, 8);
-    expect(scaleFittedCurve(curve!, 0, 2000)).toBeUndefined();
+    const { curve } = buildPumpCurve(rows);
+    const scaled = scaleCurve(curve!, 1000, 2000);
+    expect(pumpPointAt(scaled!, 0.05)?.head).toBeCloseTo(4 * head);
+    expect(findPumpOperatingPoints(project, scaled!).points?.[0].flow).toBeCloseTo(2 * project.flow!, 8);
+    expect(scaleCurve(curve!, 0, 2000)).toBeUndefined();
     const parabola = affinityParabola({ flow: project.flow, head }, 2 * project.flow!);
     expect(parabola[0]).toEqual({ flow: 0, head: 0 });
     expect(parabola.at(-1)?.head).toBeCloseTo(4 * head);

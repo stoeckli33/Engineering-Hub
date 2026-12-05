@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Button } from '../../components/Button';
+import { CalculationStep } from '../../components/CalculationStep';
+import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
-import { DataTable, ResultCard } from '../../components/ToolContent';
+import { DataTable } from '../../components/ToolContent';
 import { exercise16, exercise2 } from './exerciseProjects';
 import { createPipe, newId, type HydraulicProject } from './model';
 import { balanceThrottle, solveParallel, type ParallelBranch } from './parallel';
 import { PipeEditor } from './PipeEditor';
 import { BoundaryInputs } from './ProjectInputs';
+import { PumpFormulas, PumpValues } from './PumpCalculationParts';
 import { QuantityField } from './QuantityField';
 import { SystemChart } from './SystemChart';
 import { formatNumber as fmt, units } from './units';
@@ -22,7 +25,6 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
   const [head, setHead] = useState<number>();
   const [maximum, setMaximum] = useState<number>();
   const [active, setActive] = useState(false);
-  const [showChart, setShowChart] = useState(false);
   const [referenceCase, setReferenceCase] = useState('');
   const [replace, setReplace] = useState(false);
   const models = separate ? branches : branches.map((item) => ({ ...item, outlet: undefined }));
@@ -30,6 +32,7 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
     driver === 'flow' ? { flow: project.flow ?? NaN } : { head: head ?? NaN, maximum: maximum ?? NaN }) : undefined;
   const result = outcome?.result;
   const throttle = result ? balanceThrottle(project, models, result.flow) : undefined;
+  const complete = driver === 'flow' ? project.flow !== undefined : head !== undefined && maximum !== undefined;
 
   function update(item: ParallelBranch) {
     setBranches((previous) => previous.map((entry) => entry.id === item.id ? item : entry));
@@ -38,7 +41,7 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
   return (
     <details className="pump-disclosure" onToggle={(event) => setActive(event.currentTarget.open)}>
       <summary>Parallele Stränge und Drosselabgleich</summary>
-      <div className="pump-stack">
+      <CalculationTemplate layout="wide-inputs" inputs={<>
         <p>Die abschnittsweise gerechnete Hauptleitung führt den Gesamtstrom. Die Zweige teilen sich die Förderhöhe am Abzweig. Zweige werden in Förderrichtung bis zum gemeinsamen Sammler oder bis zu eigenen Endpunkten bilanziert. Das Modell setzt Zweige ohne Rückströmung voraus.</p>
         <div className="pump-actions">
           <SelectField label="Referenz für parallele Stränge" value={referenceCase} onChange={(event) => { setReferenceCase(event.currentTarget.value); setReplace(false); }}>
@@ -72,29 +75,38 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
           </>}
         </InputSection>
         {branches.map((item) => <details key={item.id} className="pump-disclosure">
-          <summary>{item.name}</summary><div className="pump-stack">
+          <summary>{item.name}</summary><CalculationTemplate inputs={<>
             <InputField label="Zweigname" value={item.name} onChange={(event) => update({ ...item, name: event.currentTarget.value })} />
             {separate && <BoundaryInputs position="outlet" boundary={item.outlet ?? { kind: 'open-tank', pressureReference: 'gauge' }} atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={false} onChange={(outlet) => update({ ...item, outlet })} />}
             <PipeEditor pipes={item.pipes} onChange={(pipes) => update({ ...item, pipes })} />
             <Button variant="secondary" disabled={branches.length <= 2} onClick={() => setBranches(branches.filter(({ id }) => id !== item.id))}>Zweig entfernen</Button>
-          </div>
+          </>} />
         </details>)}
-        <Button variant="secondary" onClick={() => setBranches([...branches, branch(`Zweig ${branches.length + 1}`)])}>Zweig hinzufügen</Button>
-        {outcome?.message && <p role="status">{outcome.message}</p>}
-        {result && <>
-          <div className="pump-fields"><ResultCard label="Gesamtstrom des Netzes" value={fmt(result.flow * 3600)} unit="m³/h" />
-            <ResultCard label="Förderhöhe der Parallelanlage" value={fmt(result.head)} unit="m" />
-            <ResultCard label="Rest der Kontinuitätsgleichung" value={fmt(result.massResidual)} unit="m³/s" /></div>
+        <div><Button variant="secondary" onClick={() => setBranches([...branches, branch(`Zweig ${branches.length + 1}`)])}>Zweig hinzufügen</Button></div>
+      </>} formulas={<PumpFormulas ids={['curve', 'loss']} />}
+        onReset={() => {
+          setBranches([branch('Zweig A'), branch('Zweig B')]); setSeparate(false); setDriver('flow');
+          setHead(undefined); setMaximum(undefined); setReferenceCase(''); setReplace(false);
+        }}
+        status={active && <CalculationStatus state={result ? 'valid' : complete && outcome ? 'invalid' : 'pending'}>
+          {result ? 'Die Teilströme und die Förderhöhe sind berechenbar.' : outcome?.message ?? 'Ergänze die Randbedingungen der Parallelanlage.'}
+        </CalculationStatus>}
+        results={result && <>
+          <PumpValues values={[
+            ['Gesamtstrom des Netzes', result.flow * 3600, 'm³/h', true],
+            ['Förderhöhe der Parallelanlage', result.head, 'm', true],
+            ['Rest der Kontinuitätsgleichung', result.massResidual, 'm³/s'],
+          ]} />
           <DataTable caption="Teilstrom und Verlust je Zweig"><thead><tr><th>Zweig</th><th>Q [m³/h]</th><th>Hᵥ [m]</th><th>H [m]</th><th>Re des ersten Rohrs</th></tr></thead><tbody>
             {result.branches.map((value, index) => <tr key={branches[index].id}><th scope="row">{branches[index].name}</th><td>{fmt(value.flow * 3600)}</td><td>{fmt(value.lossHead)}</td><td>{fmt(value.head)}</td><td>{value.pipes[0] ? fmt(value.pipes[0].reynolds) : '–'}</td></tr>)}
           </tbody></DataTable>
-          <p>Kontinuität · ΣQᵢ = Q · Bisektion in {result.iterations} Schritten. Die Bilanzhöhe am Abzweig beträgt {fmt(result.junctionHead)} m.</p>
-          {throttle && <p>Gleichverteilung · Drossel im {throttle.branch}, ζ = {fmt(throttle.zeta)} bei {fmt(throttle.flow * 3600)} m³/h pro Zweig. Bezugsquerschnitt ist das erste aktive Rohr des Zweigs.</p>}
-          <details className="pump-disclosure" onToggle={(event) => setShowChart(event.currentTarget.open)}><summary>Kennlinie der Parallelanlage</summary>
-            {showChart && <SystemChart project={{ ...project, flow: result.flow }} parallel={models} />}
-          </details>
+          {throttle && <p className="field-description">Gleichverteilung · Drossel im {throttle.branch}, ζ = {fmt(throttle.zeta)} bei {fmt(throttle.flow * 3600)} m³/h pro Zweig. Bezugsquerschnitt ist das erste aktive Rohr des Zweigs.</p>}
         </>}
-      </div>
+        trace={result && <CalculationStep title="Kontinuitätsgleichung" formula="ΔQ = ΣQᵢ − Q"
+          substituted={[...result.branches.map(({ flow }, index) => ({ text: (index > 0 ? '+ ' : '') + fmt(flow) + ' m³/s' })),
+            { text: '− ' + fmt(result.flow) + ' m³/s' }]}
+          result={fmt(result.massResidual) + ' m³/s'}><p className="field-description">Bisektion in {result.iterations} Schritten. Die Bilanzhöhe am Abzweig beträgt {fmt(result.junctionHead)} m.</p></CalculationStep>}
+        diagrams={result && <SystemChart project={{ ...project, flow: result.flow }} parallel={models} visual="parallel" />} />
     </details>
   );
 }

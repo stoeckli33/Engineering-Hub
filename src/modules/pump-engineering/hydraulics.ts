@@ -26,6 +26,7 @@ export interface TraceStep {
 }
 
 export interface BoundaryResult {
+  elevation: number;
   absolutePressure: number;
   gaugePressure: number;
   velocity: number;
@@ -37,10 +38,13 @@ export interface FittingResult {
   id: string;
   name: string;
   velocity: number;
+  referenceArea: number;
+  referenceDiameter?: number;
   zeta: number | null;
   lossHead: number;
   pressureLoss: number;
   source: string;
+  trace: TraceStep[];
 }
 
 export interface PipeResult {
@@ -52,10 +56,12 @@ export interface PipeResult {
   reynolds: number;
   regime: 'stagnant' | 'laminar' | 'transition' | 'turbulent';
   frictionFactor: number | null;
+  frictionZeta: number | null;
   pipeLossHead: number;
   lossHead: number;
   pressureLoss: number;
   fittings: FittingResult[];
+  trace: TraceStep[];
 }
 
 export interface SystemResult {
@@ -63,6 +69,7 @@ export interface SystemResult {
   targetValue: number;
   targetUnit: 'm' | 'Pa';
   flow: number;
+  density: number;
   massFlow: number;
   dynamicViscosity: number;
   kinematicViscosity: number;
@@ -75,6 +82,7 @@ export interface SystemResult {
   lossHead: number;
   pressureLoss: number;
   modelledLossHead?: number;
+  lumpedSuctionHead?: number;
   inlet?: BoundaryResult;
   outlet?: BoundaryResult;
   pipes: PipeResult[];
@@ -200,6 +208,7 @@ function readBoundary(boundary: Boundary, position: 'inlet' | 'outlet' | 'loop',
 
 function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: number, context: CalculationContext): FittingResult | undefined {
   const { issues, trace, flow, rhoG } = context;
+  const firstStep = trace.length;
   const { count, method, value, reference, referenceSize, outletArea } = fitting;
   const name = fitting.name.trim() || fitting.kind;
   const field = `fitting.${fitting.id}`;
@@ -233,7 +242,7 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
     case 'zeta':
       zeta = value;
       lossHead = count * zeta * velocityHead;
-      formula = 'Hᵥᵢ = Anzahl · ζᵢ · vᵢ²/(2·g)';
+      formula = 'Hᵥᵢ = Nᵢ · ζᵢ · vᵢ²/(2·g)';
       substitution = `${count} · ${n(zeta)} · (${n(velocity)} m/s)² / (2 · ${GRAVITY} m/s²)`;
       break;
     case 'pressure':
@@ -283,11 +292,14 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
       addStep(trace, `${name} · Äquivalenter Verlustbeiwert`, 'ζᵢ,eq = Hᵥᵢ/(Anzahl · vᵢ²/(2·g))', `${n(lossHead)} m / (${count} · ${n(velocityHead)} m)`, equivalentZeta, '1', PIPE_SOURCE, 'Äquivalenter Wert am berechneten Punkt.');
     }
   }
-  return { id: fitting.id, name, velocity, zeta, lossHead, pressureLoss, source };
+  return { id: fitting.id, name, velocity, referenceArea: area,
+    referenceDiameter: reference === 'pipe' ? pipeDiameter : reference === 'diameter' ? referenceSize : undefined,
+    zeta, lossHead, pressureLoss, source, trace: trace.slice(firstStep) };
 }
 
 function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResult | undefined {
   const { flow, kinematicViscosity, rhoG, trace, issues } = context;
+  const firstStep = trace.length;
   const { diameter, length, roughness, frictionMode } = pipe;
   const name = pipe.name.trim() || pipe.id;
   const field = `pipe.${pipe.id}`;
@@ -354,12 +366,36 @@ function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResu
   addStep(trace, `${name} · Rohrreibungsverlust`, laminarAuto ? 'Hᵥᴿ = 32·ν·L·v/(g·D²)' : 'Hᵥᴿ = ζᴿ·v²/(2·g)', pipeLossSubstitution, pipeLossHead, 'm', PIPE_SOURCE,
     laminarAuto ? 'Algebraische Form der laminaren Darcy-Gleichung.' : 'Bei Stillstand ist der Reibungsverlust null.');
   addStep(trace, `${name} · Rohrreibungsdruckverlust`, 'Δpᵥᴿ = ρ·g·Hᵥᴿ', `${n(rhoG)} N/m³ · ${n(pipeLossHead)} m`, rhoG * pipeLossHead, 'Pa', PIPE_SOURCE);
+  const pipeTrace = trace.slice(firstStep);
 
   const fittings = pipe.fittings.filter((element) => element.enabled)
     .map((element) => fittingLoss(element, diameter, area, context))
     .filter((entry) => entry !== undefined);
   const lossHead = pipeLossHead + fittings.reduce((sum, fitting) => sum + fitting.lossHead, 0);
-  return { id: pipe.id, name, flow, area, velocity, reynolds, regime, frictionFactor, pipeLossHead, lossHead, pressureLoss: rhoG * lossHead, fittings };
+  return { id: pipe.id, name, flow, area, velocity, reynolds, regime, frictionFactor, frictionZeta: pipeZeta, pipeLossHead, lossHead,
+    pressureLoss: rhoG * lossHead, fittings, trace: pipeTrace };
+}
+
+export function analyzePipe(pipe: PipeSegment, flow: number | undefined, fluid: HydraulicProject['fluid']) {
+  const issues: AnalysisIssue[] = [];
+  const trace: TraceStep[] = [];
+  const viscosity = resolveViscosity(fluid);
+  if (!pipe.enabled || !isNonNegative(flow) || !isPositive(fluid.density) || !viscosity) return { issues, trace };
+  const result = calculatePipe(pipe, { flow, kinematicViscosity: viscosity.kinematic, rhoG: fluid.density * GRAVITY, issues, trace });
+  if (issues.some(blocksCalculation) || trace.some(({ value }) => !Number.isFinite(value))) return { issues, trace: [] };
+  return { issues, trace, result };
+}
+
+export function suctionLossAt(project: HydraulicProject, flow: number, fluid = project.fluid) {
+  if (project.resistance.mode !== 'sections' || project.resistance.suctionPercent !== undefined) return undefined;
+  let head = 0;
+  for (const pipe of project.pipes) {
+    if (!pipe.enabled || pipe.side !== 'suction') continue;
+    const result = analyzePipe(pipe, flow, fluid).result;
+    if (!result) return undefined;
+    head += result.lossHead;
+  }
+  return isNonNegative(head) ? head : undefined;
 }
 
 function isTank(boundary: Boundary) {
@@ -441,13 +477,13 @@ function calculateResistance(project: HydraulicProject, context: CalculationCont
   const lossHead = pipes.reduce((sum, pipe) => sum + pipe.lossHead, suctionLossHead);
   const terms = [...pipes.map((pipe) => pipe.lossHead), suctionLossHead].filter((value) => value !== 0);
   addStep(trace, 'Modellierte Verlusthöhe', 'ΣHᵥ = Σ(Hᵥᴿ + ΣHᵥᵢ) + Hᵥ,S,pauschal', terms.map((value) => `${n(value)} m`).join(' + ') || '0 m', lossHead, 'm', PIPE_SOURCE);
-  return { pipes, lossHead };
+  return { pipes, lossHead, lumpedSuctionHead: suctionPercent === undefined ? undefined : suctionLossHead };
 }
 
 function boundaryResult(absolutePressure: number, atmosphericPressure: number, density: number, elevation: number, velocity: number): BoundaryResult {
   const dynamicPressure = density * velocity ** 2 / 2;
   return {
-    absolutePressure, gaugePressure: absolutePressure - atmosphericPressure, velocity, dynamicPressure,
+    elevation, absolutePressure, gaugePressure: absolutePressure - atmosphericPressure, velocity, dynamicPressure,
     totalHead: (absolutePressure + dynamicPressure) / (density * GRAVITY) + elevation,
   };
 }
@@ -593,8 +629,9 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
   const targetValue = target === 'head' ? head : target === 'loss' ? pressureLoss : target === 'inlet-pressure' ? inletAbsolute : outletAbsolute;
   const targetUnit = target === 'head' ? 'm' : 'Pa';
   const result: SystemResult = {
-    target, targetValue, targetUnit, flow, massFlow, dynamicViscosity: viscosity.dynamic, kinematicViscosity: viscosity.kinematic,
+    target, targetValue, targetUnit, flow, density, massFlow, dynamicViscosity: viscosity.dynamic, kinematicViscosity: viscosity.kinematic,
     geodeticHead, pressureHead, velocityHead, staticHead, dynamicHead, head, lossHead, pressureLoss, modelledLossHead,
+    lumpedSuctionHead: validResistance ? resistance.lumpedSuctionHead : undefined,
     inlet, outlet, pipes: validResistance ? resistance.pipes : [], trace,
   };
 

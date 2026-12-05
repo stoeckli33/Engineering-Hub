@@ -1,172 +1,175 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { ToolModuleProps } from '../../app/toolRegistryTypes';
+import { CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
-import { FormulaPanel } from '../../components/FormulaPanel';
 import { ToolPage } from '../../pages/ToolPage';
-import { BalancePreview, EulerPreview } from './CalculationPreview';
+import { BalancePreview } from './CalculationPreview';
+import { displayedCurveRange, hasFixedLoss } from './curve';
 import { calculateSystem } from './hydraulics';
-import { hydraulicFormulas } from './formulas';
-import { LocalCalculator } from './LocalCalculator';
+import { HeadWaterfall } from './InstallationVisuals';
+import { ImpellerPanel } from './ImpellerPanel';
 import { InversePanel } from './InversePanel';
+import { LocalCalculator } from './LocalCalculator';
 import type { HydraulicProject } from './model';
+import { NpshPanel } from './NpshPanel';
 import { ParallelPanel } from './ParallelPanel';
 import { projectOverviewPath } from './paths';
 import { PipeEditor } from './PipeEditor';
+import { PowerPanel } from './PowerPanel';
 import { setProject, useHydraulicProject } from './project';
 import { ProjectInputs } from './ProjectInputs';
+import { PumpFormulas, type PumpSources } from './PumpCalculationParts';
+import { affinityParabola, bestEfficiency, buildPumpCurve, findPumpOperatingPoints, pumpPointAt, scaleCurve } from './pumpCharacteristics';
+import { emptyCurveRows, PumpCurveEditor, type CurveRow } from './PumpCurveEditor';
+import { PumpPerformanceDiagrams } from './PumpPerformanceDiagrams';
 import { QuantityField } from './QuantityField';
 import { sources } from './referenceData';
 import { ResistanceEditor } from './ResistanceEditor';
-import { DetailTables, Rechenweg, ResultSummary, SystemIssues, targetLabels } from './SystemResults';
-import { SystemChart, type PumpCurve } from './SystemChart';
-import { affinityParabola, findPumpOperatingPoints, fitPumpCurve, scaleFittedCurve, type OperatingPoints, type PumpPoint } from './pumpCharacteristics';
-import { AffinityPanel, EnergyPanel, ImpellerPanel, impellerCalculations, NpshPanel, OperatingPoint, PressurePanel, PumpConfiguration, SurgePanel, ViscosityPanel, type ImpellerInputs } from './SpecialCalculations';
+import { AffinityPanel, PressurePanel, PumpConfiguration, SurgePanel, ViscosityPanel } from './SpecialCalculations';
+import { SystemChart, type OperatingMarkers, type PumpCurve } from './SystemChart';
+import { DetailTables, Rechenweg, ResultSummary, SystemIssues, systemState, targetLabels } from './SystemResults';
 import { pumpTopics, type PumpTopicId } from './topics';
 import { units } from './units';
 import { ValidationFields } from './validationFields';
 
 const targets = Object.keys(targetLabels) as HydraulicProject['target'][];
-const baseFormulas = ['energy', 'flow', 'friction', 'loss', 'curve', 'power'];
+const priority: Exclude<PumpTopicId, 'betriebspunkt'>[] = ['laufradhydraulik', 'energie', 'npsh', 'pumpenschaltungen',
+  'aehnlichkeit', 'druckverlauf', 'viskositaet', 'druckstoss'];
 
 export function SystemPage({ tool }: ToolModuleProps) {
   const project = useHydraulicProject();
   const analysis = useMemo(() => calculateSystem(project), [project]);
   const { result } = analysis;
+  const state = systemState(analysis);
   const [search] = useSearchParams();
   const requested = pumpTopics.find(({ id }) => id === search.get('abschnitt'));
-  const [active, setActive] = useState<PumpTopicId | undefined>(requested?.id);
-  const [pumpPoints, setPumpPoints] = useState<Partial<PumpPoint>[]>(() => Array.from({ length: 6 }, () => ({})));
-  const [pointCount, setPointCount] = useState(3);
+  const [rows, setRows] = useState<CurveRow[]>(emptyCurveRows);
   const [speeds, setSpeeds] = useState<{ reference?: number; adjusted?: number }>({});
-  const [impeller, setImpeller] = useState<ImpellerInputs>({ cu1: 0 });
-  const { eulerInlet, eulerOutlet } = impellerCalculations(impeller);
-  const sections = useRef<Partial<Record<PumpTopicId, HTMLElement>>>({});
-  const topic = pumpTopics.find(({ id }) => id === active);
-  const groupIds: readonly string[] = topic?.formulas ?? baseFormulas;
-  const fit = useMemo(() => fitPumpCurve(pumpPoints.slice(0, pointCount)), [pumpPoints, pointCount]);
-  const { curve } = fit;
-  const scaled = useMemo(() => curve && scaleFittedCurve(curve, speeds.reference, speeds.adjusted), [curve, speeds]);
-  const operating = useMemo<OperatingPoints>(() => curve ? findPumpOperatingPoints(project, curve.anchors, curve.headAt) : { message: fit.message }, [project, curve, fit.message]);
-  const adjusted = useMemo(() => scaled && findPumpOperatingPoints(project, scaled.anchors, scaled.headAt), [project, scaled]);
-  const referencePoint = operating.points?.length === 1 ? operating.points[0] : undefined;
-  const pumps: PumpCurve[] = [];
-  if (curve) pumps.push({ id: 'pump', title: 'Pumpenkennlinie', points: curve.points, measurements: curve.anchors, intersections: operating.points });
-  if (scaled) pumps.push({ id: 'adjusted-pump', title: 'Pumpenkennlinie bei neuer Drehzahl', points: scaled.points, intersections: adjusted?.points });
+  const [selectedFlow, setSelectedFlow] = useState<number>();
+  const sections = useRef<Partial<Record<PumpTopicId, HTMLDetailsElement>>>({});
+  const definition = useMemo(() => buildPumpCurve(rows.map(({ values }) => values)), [rows]);
+  const curve = definition.curve;
+  const canModelHead = project.target === 'head' || project.target === 'loss';
+  const design = useMemo(() => {
+    if (!canModelHead) return undefined;
+    return project.target === 'head' ? result : calculateSystem({ ...project, target: 'head' }).result;
+  }, [project, result, canModelHead]);
+  const operating = useMemo(() => curve ? findPumpOperatingPoints(project, curve) : {}, [project, curve]);
+  const best = useMemo(() => bestEfficiency(curve), [curve]);
+  const scaled = useMemo(() => curve && scaleCurve(curve, speeds.reference, speeds.adjusted), [curve, speeds.reference, speeds.adjusted]);
+  const adjusted = useMemo(() => scaled && findPumpOperatingPoints(project, scaled), [project, scaled]);
+  const actual = operating.points?.length === 1 && !operating.overlap ? operating.points[0]
+    : operating.points?.find(({ flow }) => flow === selectedFlow);
+  const pumpSources: PumpSources = {
+    soll: design && { ...(curve ? pumpPointAt(curve, design.flow) : undefined), flow: design.flow, head: design.head },
+    ist: actual, bep: best?.isBep ? best.point : undefined,
+  };
+  const markers: OperatingMarkers = { soll: pumpSources.soll, ist: operating.points, bep: pumpSources.bep };
+  const range = displayedCurveRange(project, [...(curve?.points.map(({ flow }) => flow) ?? []), ...(markers.soll ? [markers.soll.flow] : [])]);
+  const pumps: PumpCurve[] = curve ? [{ id: 'pump', title: 'Pumpenkennlinie', points: curve.points, measurements: curve.points }] : [];
   const panels = {
-    pumpenschaltungen: <><PumpConfiguration /><ParallelPanel project={project} onChange={setProject} /></>,
-    aehnlichkeit: <AffinityPanel project={project} result={result} speeds={speeds} onSpeeds={setSpeeds} adjusted={adjusted} referencePoint={referencePoint}
+    laufradhydraulik: <ImpellerPanel referenceSpeed={speeds.reference} />,
+    energie: <PowerPanel project={project} sources={pumpSources} />,
+    npsh: <NpshPanel project={project} sources={pumpSources} curve={curve} range={range} />,
+    pumpenschaltungen: <div className="pump-stack"><PumpConfiguration /><ParallelPanel project={project} onChange={setProject} /></div>,
+    aehnlichkeit: <AffinityPanel project={project} result={design} speeds={speeds} onSpeeds={setSpeeds} adjusted={adjusted} referencePoint={actual}
       onAddCurve={curve ? undefined : () => openTopic('betriebspunkt')}
       renderChart={(reference, scaledFlow) => {
         const parabola = affinityParabola(reference, scaledFlow);
-        const curves: PumpCurve[] = parabola.length ? [...pumps, { id: 'affinity', title: 'Ähnlichkeitsparabel', points: parabola }] : pumps;
-        return <SystemChart project={project} pumps={curves} title="Drehzahlregelung · H/Q-Diagramm" />;
+        const series: PumpCurve[] = [...pumps];
+        if (scaled) series.push({ id: 'adjusted-pump', title: 'Pumpenkennlinie bei neuer Drehzahl', points: scaled.points });
+        if (parabola.length) series.push({ id: 'affinity', title: 'Ähnlichkeitsparabel', points: parabola });
+        return <SystemChart project={project} pumps={series} markers={{ soll: markers.soll, ist: scaled ? adjusted?.points : operating.points }}
+          visual="affinity" />;
       }} />,
-    npsh: <NpshPanel project={project} result={result} />,
     druckverlauf: <PressurePanel project={project} result={result} />,
-    laufradhydraulik: <ImpellerPanel values={impeller} onChange={setImpeller} />,
-    viskositaet: <ViscosityPanel project={project} result={result} />,
+    viskositaet: <ViscosityPanel project={project} />,
     druckstoss: <SurgePanel project={project} />,
-  } satisfies Record<Exclude<PumpTopicId, 'betriebspunkt' | 'energie'>, ReactNode>;
+  } satisfies Record<Exclude<PumpTopicId, 'betriebspunkt'>, ReactNode>;
 
   function openTopic(id: PumpTopicId) {
     const section = sections.current[id];
     if (!section) return;
-    if (section instanceof HTMLDetailsElement) section.open = true;
+    section.open = true;
     section.scrollIntoView({ block: 'start' });
-    section.querySelector<HTMLElement>('summary, h3')?.focus({ preventScroll: true });
-    setActive(id);
+    section.querySelector('summary')?.focus({ preventScroll: true });
   }
 
-  useEffect(() => {
-    if (requested) openTopic(requested.id);
-  }, [requested]);
+  useEffect(() => { if (requested) openTopic(requested.id); }, [requested]);
 
-  function topicDetails(id: Exclude<PumpTopicId, 'energie'>, children: ReactNode) {
+  function topicDetails(id: PumpTopicId, children: ReactNode) {
     const entry = pumpTopics.find((item) => item.id === id)!;
-    const ids: readonly string[] = entry.formulas;
-    return (
-      <details key={id} id={`pump-${id}`} className="pump-disclosure pump-topic" ref={(section) => { if (section) sections.current[id] = section; }}
-        onToggle={(event) => { if (event.currentTarget.open) setActive(id); else setActive((previous) => previous === id ? undefined : previous); }}>
-        <summary>{entry.label}<span className="field-description pump-summary-description">{entry.description}</span></summary>
-        <div className="pump-stack">
-          {children}
-          <div className="pump-inline-formulas"><FormulaPanel groups={hydraulicFormulas.filter((group) => ids.includes(group.id))} active={ids} /></div>
-        </div>
-      </details>
-    );
+    return <details key={id} id={'pump-' + id} className="pump-disclosure pump-topic" ref={(section) => {
+      if (section) sections.current[id] = section;
+      else delete sections.current[id];
+    }}>
+      <summary>{entry.label}<span className="field-description pump-summary-description">{entry.description}</span></summary>
+      {children}
+    </details>;
   }
 
-  return (
-    <ToolPage title={tool.title} description={tool.description} status={tool.status}
-      introduction={<section className="tool-section" aria-labelledby="hydraulic-project-heading">
-        <h2 className="tool-section-title" id="hydraulic-project-heading">Projektname</h2>
-        <div className="pump-project-name">
-          <InputField label="Projektname" className="pump-project-control" value={project.name} onChange={(event) => setProject({ ...project, name: event.currentTarget.value })} />
-          <Link to={projectOverviewPath}>Projektübersicht</Link>
-        </div>
-      </section>}
-      sidebar={<div className="pump-formula-sidebar" data-specialized={Boolean(topic && active !== 'energie')}><FormulaPanel groups={hydraulicFormulas.filter(({ id }) => groupIds.includes(id))} active={topic?.formulas ?? (project.target === 'head' ? ['energy', project.resistance.mode === 'sections' ? 'friction' : 'curve'] : ['energy', 'loss'])} /></div>} slots={{
-      inputs: (
-        <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
-          <InputSection title="Berechnungsziel">
-            <SelectField label="Gesuchte Grösse" error={analysis.issues.find((issue) => issue.fields?.includes('target'))?.message} value={project.target} onChange={(event) => setProject({ ...project, target: event.currentTarget.value as HydraulicProject['target'] })}>
-              {targets.filter((target) => project.layout === 'open-path' || target === 'head' || target === 'loss' || target === project.target).map((target) => <option key={target} value={target}>{targetLabels[target]}</option>)}
+  return <ToolPage title={tool.title} description={tool.description} status={tool.status}
+    introduction={<section className="tool-section" aria-labelledby="hydraulic-project-heading">
+      <h2 className="tool-section-title" id="hydraulic-project-heading">Projektname</h2>
+      <div className="pump-project-name">
+        <InputField label="Projektname" className="pump-project-control" value={project.name} onChange={(event) => setProject({ ...project, name: event.currentTarget.value })} />
+        <Link to={projectOverviewPath}>Projektübersicht</Link>
+      </div>
+    </section>}
+    slots={{
+      inputs: <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
+        <CalculationTemplate inputs={<InputSection title="Berechnungsziel">
+            <SelectField label="Gesuchte Grösse" error={analysis.issues.find((issue) => issue.fields?.includes('target'))?.message}
+              value={project.target} onChange={(event) => setProject({ ...project, target: event.currentTarget.value as HydraulicProject['target'] })}>
+              {targets.filter((target) => project.layout === 'open-path' || target === 'head' || target === 'loss' || target === project.target)
+                .map((target) => <option key={target} value={target}>{targetLabels[target]}</option>)}
             </SelectField>
-            {project.target !== 'head' && <QuantityField label="Vorgegebene Förderhöhe H" field="specifiedHead" value={project.specifiedHead} units={units.length} onValue={(specifiedHead) => setProject({ ...project, specifiedHead })} />}
-          </InputSection>
-          <ProjectInputs project={project} onChange={setProject} />
-        </div></ValidationFields.Provider>
-      ),
-      settings: (
-        <ValidationFields.Provider value={analysis.issues}>
-          <details className="pump-disclosure" open><summary>Widerstände und Rohrabschnitte</summary><div className="pump-stack">
-            <ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />
-            {project.resistance.mode === 'sections' && <PipeEditor pipes={project.pipes} sketch={project} onChange={(pipes) => setProject({ ...project, pipes })} />}
-          </div></details>
-        </ValidationFields.Provider>
-      ),
-      results: <div className="pump-stack">
-        {result && <ResultSummary result={result} />}
-        <section className="pump-stack" aria-labelledby="hydraulic-calculation-heading">
-          <h3 id="hydraulic-calculation-heading">Berechnung</h3>
-          {result && <BalancePreview result={result} density={project.fluid.density} />}
-          <EulerPreview inlet={eulerInlet} outlet={eulerOutlet} />
-        </section>
-        <section className="pump-stack pump-topic" id="pump-energie" ref={(section) => { if (section) sections.current.energie = section; }}>
-          <h3 tabIndex={-1}>Leistung und Energie</h3>
-          <p className="field-description">{pumpTopics.find(({ id }) => id === 'energie')?.description}</p>
-          <EnergyPanel project={project} result={result} />
-        </section>
-        {result && <SystemChart project={project} pumps={pumps} />}
-        <SystemIssues analysis={analysis} />
-        {topicDetails('betriebspunkt', <OperatingPoint rows={pumpPoints} count={pointCount} onCount={setPointCount}
-          onPoint={(index, point) => setPumpPoints((rows) => rows.map((row, position) => position === index ? point : row))} operating={operating} adjusted={adjusted} />)}
-      </div>,
-      advanced: <div className="pump-stack">
-        {pumpTopics.map(({ id }) => id !== 'betriebspunkt' && id !== 'energie' ? topicDetails(id, panels[id]) : null)}
-        <LocalCalculator />
-        <InversePanel project={project} onChange={setProject} />
+            {project.target !== 'head' && <QuantityField label="Vorgegebene Förderhöhe H" field="specifiedHead" value={project.specifiedHead}
+              units={units.length} onValue={(specifiedHead) => setProject({ ...project, specifiedHead })} />}
+        </InputSection>} formulas={<PumpFormulas ids={['energy', 'flow']} />} />
+        <ProjectInputs project={project} onChange={setProject} />
+        {topicDetails('betriebspunkt', <PumpCurveEditor rows={rows} onRows={setRows} message={definition.message} issue={definition.issue}
+          operating={operating} selected={actual} onSelect={setSelectedFlow} best={best} flow={project.flow} density={project.fluid.density} />)}
+      </div></ValidationFields.Provider>,
+      settings: <ValidationFields.Provider value={analysis.issues}>
+        <details className="pump-disclosure" open><summary>Widerstände und Rohrabschnitte</summary>
+          <CalculationTemplate inputs={<ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />}
+            formulas={<PumpFormulas ids={project.resistance.mode === 'sections' ? ['friction', 'loss'] : ['curve']} />} />
+          {project.resistance.mode === 'sections' && <PipeEditor pipes={project.pipes} sketch={project} systemResult={result}
+            onChange={(pipes) => setProject({ ...project, pipes })} />}
+        </details>
+      </ValidationFields.Provider>,
+      results: <CalculationTemplate results={result && <ResultSummary result={result} state={state} />}
+        status={<SystemIssues analysis={analysis} />}
+        trace={<BalancePreview result={result} state={state} />}
+        diagrams={<>
+          {result && <HeadWaterfall project={project} result={result} />}
+          <SystemChart project={project} pumps={pumps} markers={markers} />
+          {curve && <PumpPerformanceDiagrams curve={curve} markers={markers} range={range} />}
+          {hasFixedLoss(project) && result && <p className="field-description">Der Auslegungspunkt gilt für die direkt vorgegebenen Verluste bei diesem Volumenstrom.</p>}
+        </>} />,
+      advanced: <div className="pump-stack">{priority.map((id) => topicDetails(id, panels[id]))}
+        <LocalCalculator /><InversePanel project={project} onChange={setProject} />
       </div>,
       tables: result && <details className="pump-disclosure"><summary>Bilanzgrenzen und Verlusttabellen</summary><DetailTables result={result} /></details>,
-      formulas: result && <Rechenweg trace={result.trace} />,
-      sources: (
-        <details className="pump-disclosure"><summary>Quellen anzeigen</summary><ul className="pump-status-list">
-          <li>TU Graz, Auslegung von Pumpen und Anlagen, S. 64 und 70–76</li>
-          <li>TU Graz, Berechnungen, Beispiele und Lösungen, Beispiele 1, 5 und 18</li>
-          <li>KSB, Auslegung von Kreiselpumpen, S. 16–25 und 76–77</li>
-          <li><a href={sources.bernoulli}>DOE Fluid Flow, erweiterte Bernoulli-Gleichung</a></li>
-          <li><a href={sources.energyBalance}>USBR Design Standards Nr. 14, Energiebilanz und Bilanzgrenzen</a></li>
-          <li><a href={sources.losses}>US EPA EPANET 2.2, Rohrreibung und Einzelverluste</a></li>
-          <li><a href={sources.colebrook}>Colebrook, Rohrreibung bei turbulenter Strömung</a></li>
-          <li><a href={sources.water}>NIST Chemistry WebBook, Stoffwerte</a></li>
-          <li><a href="https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/pump-affinity-laws-1117584">KSB, Ähnlichkeitsgesetze und Pumpenleistung</a></li>
-          <li><a href="https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/npsh-1116954">KSB, NPSH und Saugflanschbezug</a></li>
-          <li><a href="https://datatool.pumps.org/pump-fundamentals/pump-principles">Hydraulic Institute, NPSH₃ und Förderhöhenabfall</a></li>
-          <li><a href="https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/operating-point-1117036">KSB, Betriebspunkt und Drehzahlregelung</a></li>
-          <li><a href="https://usbr.gov/tsc/techreferences/hydraulics_lab/pubs/EM/EM03.pdf#page=21">USBR, Druckstoss bei schneller Schliessung</a></li>
-        </ul></details>
-      ),
-    }} />
-  );
+      formulas: result && <Rechenweg trace={result.trace} state={state} />,
+      sources: <details className="pump-disclosure"><summary>Quellen anzeigen</summary><ul className="pump-status-list">
+        <li>TU Graz, Auslegung von Pumpen und Anlagen, S. 64 und 70–76</li>
+        <li>TU Graz, Berechnungen, Beispiele und Lösungen</li>
+        <li>TU Graz, Berechnung NPSH-Anlage, PDF-S. 1</li>
+        <li>Helmut Jaberg, Drehzahlregelung von Kreisel- und Verdrängerpumpen, PDF-S. 2–8</li>
+        <li>Hydraulische Grundlagen Kreiselpumpen, PDF-S. 58–62</li>
+        <li>KSB, Auslegung von Kreiselpumpen, S. 16–25 und 76–77</li>
+        <li><a href={sources.bernoulli}>DOE Fluid Flow, erweiterte Bernoulli-Gleichung</a></li>
+        <li><a href={sources.losses}>US EPA EPANET 2.2, Rohrreibung und Einzelverluste</a></li>
+        <li><a href={sources.colebrook}>Colebrook, Rohrreibung bei turbulenter Strömung</a></li>
+        <li><a href={sources.water}>NIST Chemistry WebBook, Stoffwerte</a></li>
+        <li><a href="https://datatool.pumps.org/pump-fundamentals/pump-curves.html">Hydraulic Institute, Pumpenkennlinien und Leistungsdaten</a></li>
+        <li><a href="https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/npsh-1116954">KSB, NPSH und Saugflanschbezug</a></li>
+        <li><a href="https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/velocity-triangle-1116038">KSB, Geschwindigkeitsdreiecke und Winkeldefinitionen</a></li>
+        <li><a href="https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/pump-affinity-laws-1117584">KSB, Ähnlichkeitsgesetze und Pumpenleistung</a></li>
+        <li><a href="https://usbr.gov/tsc/techreferences/hydraulics_lab/pubs/EM/EM03.pdf#page=21">USBR, Druckstoss bei schneller Schliessung</a></li>
+      </ul></details>,
+    }} />;
 }

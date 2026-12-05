@@ -4,6 +4,42 @@
   min-inline-size: 0;
 }
 
+.technical-visual {
+  min-inline-size: 0;
+  border-block: 1px solid var(--color-border);
+  padding-block: var(--space-2);
+}
+
+.technical-visual > summary { color: var(--color-text); font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+.technical-visual-content { display: grid; gap: var(--space-3); min-inline-size: 0; margin-block-start: var(--space-3); }
+.technical-svg, .hydraulic-plot { display: block; inline-size: 100%; block-size: auto; }
+.technical-svg { max-block-size: 16rem; }
+.technical-svg :is(path, circle, line, rect) { stroke: var(--series-color, var(--color-text-secondary)); stroke-width: 1.5; fill: none; vector-effect: non-scaling-stroke; }
+.technical-svg text, .hydraulic-plot text { fill: var(--color-text); font-size: 13px; }
+.technical-svg .tech-flow { stroke: var(--chart-pump); stroke-width: 2; }
+.technical-svg .tech-water { stroke: none; fill: color-mix(in srgb, var(--chart-pump) 17%, transparent); }
+.tech-unknown { stroke-dasharray: 4 4; }
+.technical-labels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--space-2) var(--space-3); margin: 0; font-size: 0.83rem; }
+.technical-labels dt { color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.technical-labels dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.technical-options { font-size: 0.85rem; }
+.technical-legend { display: flex; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; gap: var(--space-1) var(--space-3); font-size: 0.8rem; }
+.technical-legend li { color: var(--series-color, var(--color-text)); overflow-wrap: anywhere; }
+.hydraulic-plot line { stroke: var(--color-border-strong); stroke-width: 0.6; }
+.hydraulic-plot path { stroke: var(--series-color, var(--color-text)); stroke-width: 2.6; fill: none; }
+.hydraulic-plot circle { fill: var(--series-color, var(--color-text)); }
+.waterfall rect { fill: var(--series-color); }
+.hydraulic-band { fill: var(--color-error); fill-opacity: 0.17; }
+.hydraulic-band[data-positive='true'] { fill: var(--color-success); }
+.power-flow { display: flex; min-block-size: 1rem; overflow: clip; border-radius: var(--radius-pill); background: var(--color-background); }
+.power-flow span:first-child { background: var(--color-success); }
+.power-flow span:last-child { flex: 1; background: var(--chart-soll); }
+.technical-triangle { min-inline-size: 0; margin: 0; }
+.technical-svg .triangle-arrow { fill: var(--series-color); stroke: none; }
+.pump-math-fraction { display: grid; justify-items: center; min-inline-size: 0; max-inline-size: 100%; }
+.pump-math-fraction > :first-child { border-block-end: 1px solid currentColor; }
+.fitting-catalog-symbol { inline-size: 3rem; align-self: end; padding-block: var(--space-2); }
+
 .pump-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
@@ -157,38 +193,15 @@
 .pipe-sketch-path svg { flex: 0 0 1.75rem; inline-size: 1.75rem; stroke: currentColor; fill: none; }
 .pipe-sketch-segment > span, .pipe-sketch-segment ul { font-size: 0.85rem; }
 .pump-field-state { color: var(--color-error); font-weight: 650; }
-.pump-target-result .result-card { border-color: var(--color-accent-border); background: var(--color-accent-soft); }
-.pump-target-result .result-value { font-size: clamp(1.75rem, 3.5vw, 2.6rem); }
+.pump-target-result .calculation-values dd { font-size: clamp(1.75rem, 3.5vw, 2.6rem); }
 .pump-extra-results { margin-block-end: 0; display: grid; gap: var(--space-1); }
 .pump-extra-results div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); overflow-wrap: anywhere; }
 .pump-extra-results dd { margin: 0; font-variant-numeric: tabular-nums; }
-.pump-issues { border: 1px solid var(--color-warning-border); border-radius: var(--radius-medium); padding: var(--space-3); }
-.pump-issues[data-invalid='true'] { border-color: var(--color-error); }
-.pump-issues[data-invalid='true'] h3 { color: var(--color-error); }
 .pump-status[data-severity='missing'] { color: var(--color-error); }
-.trace-math { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); margin-block: var(--space-1); font-size: clamp(0.72rem, 3.2vw, 1rem); }
-.pump-live-calculation { display: grid; gap: var(--space-1); min-inline-size: 0; }
-.pump-live-math, .pump-live-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-inline-size: 0; }
-.pump-live-item, .pump-live-term { max-inline-size: 100%; }
-.pump-live-math math { font-size: inherit; }
-.pump-live-term { display: inline-block; position: relative; min-inline-size: 0; }
-.pump-live-term[data-cancelled='true']::after { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; border-block-start: 2px solid var(--color-error); pointer-events: none; }
-.pump-live-fraction { display: grid; justify-items: center; min-inline-size: 0; max-inline-size: 100%; }
-.pump-live-fraction > :first-child { border-block-end: 1px solid currentColor; }
 .pump-topic { scroll-margin-block-start: var(--space-3); }
 .velocity-triangle { min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-medium); }
-.velocity-triangle svg { display: block; inline-size: min(100%, 16rem); margin-inline: auto; }
 .velocity-triangle line { stroke: var(--series-color); stroke-width: 2.5; }
 .velocity-triangle text { fill: var(--series-color); font-size: 14px; }
-
-@media (min-width: 68rem) {
-  .tool-columns > aside:has(.pump-formula-sidebar) { position: sticky; inset-block-start: var(--space-3); }
-  .pump-inline-formulas { display: none; }
-}
-
-@media (max-width: 67.999rem) {
-  .pump-formula-sidebar[data-specialized='true'] { display: none; }
-}
 
 .pump-curve { display: block; inline-size: 100%; block-size: auto; }
 .pump-curve text { fill: var(--color-text); font-size: 13px; }
@@ -207,6 +220,9 @@
 [data-series='suction'] { --series-color: var(--chart-suction); }
 [data-series='discharge'] { --series-color: var(--chart-discharge); }
 [data-series='point'] { --series-color: var(--chart-point); }
-[data-series='pump'] { --series-color: var(--chart-discharge); }
+[data-series='pump'] { --series-color: var(--chart-pump); }
+[data-series='soll'] { --series-color: var(--chart-soll); }
+[data-series='ist'] { --series-color: var(--chart-point); }
+[data-series='bep'] { --series-color: var(--chart-bep); }
 [data-series='adjusted-pump'] { --series-color: var(--chart-suction); }
 [data-series='affinity'] { --series-color: var(--chart-fittings); }

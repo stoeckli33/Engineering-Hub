@@ -1,20 +1,34 @@
+import { TraceMath } from './TraceMath';
+
 export interface FormulaGroup {
   id: string;
   title: string;
-  expressions: readonly (string | readonly string[])[];
+  expressions?: readonly (string | readonly string[])[];
+  equations?: readonly string[];
   variables: readonly (readonly [symbol: string, meaning: string, unit: string])[];
   note?: string;
+  explanation?: string;
 }
 
-export function FormulaPanel({ groups, active }: { groups: readonly FormulaGroup[]; active: readonly string[] }) {
+export function FormulaPanel({ groups, active = [], title = 'Formelsammlung' }: {
+  groups: readonly FormulaGroup[]; active?: readonly string[]; title?: string;
+}) {
+  const variables = new Map<string, FormulaGroup['variables'][number]>();
+  for (const group of groups) {
+    for (const variable of group.variables) {
+      const key = `${variable[0]}:${variable[2]}`;
+      if (!variables.has(key)) variables.set(key, variable);
+    }
+  }
   return (
-    <section className="formula-panel" aria-label="Formelsammlung">
-      <h2>Formelsammlung</h2>
+    <section className="formula-panel" aria-label={title}>
+      <h4 className="formula-panel-title">{title}</h4>
       {groups.map((group) => (
         <section key={group.id} className="formula-group" data-relevant={active.includes(group.id)}>
-          <h3>{group.title}</h3>
+          <h5>{group.title}</h5>
           <div className="formula-expressions">
-            {group.expressions.map((expression) => {
+            {group.equations?.map((equation) => <TraceMath key={equation} value={equation} />)}
+            {group.expressions?.map((expression) => {
               const parts = typeof expression === 'string' ? [expression] : expression;
               return (
                 <div key={parts.join('')} className="formula-math" data-wrap={parts.length > 1}>
@@ -26,14 +40,18 @@ export function FormulaPanel({ groups, active }: { groups: readonly FormulaGroup
               );
             })}
           </div>
-          <dl className="formula-variables">
-            {group.variables.map(([symbol, meaning, unit]) => (
-              <div key={symbol}><dt>{symbol}</dt><dd>{meaning}</dd><dd className="formula-unit">{unit}</dd></div>
-            ))}
-          </dl>
+          {group.explanation && <p>{group.explanation}</p>}
           {group.note && <p>{group.note}</p>}
         </section>
       ))}
+      {variables.size > 0 && <div>
+        <h5>Formelzeichen und SI-Einheiten</h5>
+        <dl className="formula-variables">
+          {[...variables].map(([key, [symbol, meaning, unit]]) => (
+            <div key={key}><dt>{symbol}</dt><dd>{meaning}</dd><dd className="formula-unit">{unit}</dd></div>
+          ))}
+        </dl>
+      </div>}
     </section>
   );
 }

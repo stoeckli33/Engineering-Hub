@@ -1,4 +1,5 @@
 import { Button } from '../../components/Button';
+import { CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputSection, SelectField } from '../../components/FormFields';
 import { newId, type HydraulicProject, type ResistancePoint } from './model';
 import { QuantityField } from './QuantityField';
@@ -23,7 +24,8 @@ export function ResistanceEditor({ resistance, onChange }: { resistance: Resista
       {resistance.mode === 'sections' && (
         <details className="pump-disclosure pipe-wide" open={validation.has('resistance.suctionPercent') || undefined}>
           <summary>Saugverluste pauschal ansetzen</summary>
-          <QuantityField label="Saugseitiger Verlust in % der Druckseitenverluste" field="resistance.suctionPercent" description="Ein eingetragener Prozentsatz ersetzt die detaillierten Saugverluste. Leerlassen für die Berechnung aller Rohrabschnitte." value={resistance.suctionPercent} onValue={(suctionPercent) => onChange({ ...resistance, suctionPercent })} />
+          <CalculationTemplate inputs={<QuantityField label="Saugseitiger Verlust in % der Druckseitenverluste" field="resistance.suctionPercent" description="Ein eingetragener Prozentsatz ersetzt die detaillierten Saugverluste. Leerlassen für die Berechnung aller Rohrabschnitte." value={resistance.suctionPercent} onValue={(suctionPercent) => onChange({ ...resistance, suctionPercent })} />}
+            onReset={() => onChange({ ...resistance, suctionPercent: undefined })} />
         </details>
       )}
       {resistance.mode === 'quadratic' && (

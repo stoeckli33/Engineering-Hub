@@ -1,8 +1,10 @@
 import { solveLocal } from './localHydraulics';
-import { gravity } from './units';
+import { calculateNpsh } from './npshCalculation';
+import { finite, gravity } from './units';
+
+export { finite } from './units';
 
 type Scalar = number | undefined;
-export const finite = (value: Scalar): value is number => value !== undefined && Number.isFinite(value);
 const positive = (value: Scalar): value is number => finite(value) && value > 0;
 const nonnegative = (value: Scalar): value is number => finite(value) && value >= 0;
 const efficiency = (value: Scalar): value is number => positive(value) && value <= 1;
@@ -27,10 +29,10 @@ export function affinity(speed1: Scalar, speed2: Scalar, flow: Scalar, head: Sca
 }
 
 export function npsh(density: Scalar, pressure: Scalar, vapour: Scalar, velocity: Scalar, elevation: Scalar, loss: Scalar, required?: number) {
-  if (!positive(density) || !positive(pressure) || !nonnegative(vapour) || !nonnegative(velocity) || !finite(elevation) || !nonnegative(loss)
-    || (required !== undefined && !nonnegative(required))) return;
-  const available = (pressure - vapour) / (density * gravity) + velocity ** 2 / (2 * gravity) + elevation - loss;
-  return finite(available) ? { available, margin: required === undefined ? undefined : available - required } : undefined;
+  if (!positive(pressure)) return;
+  const { values } = calculateNpsh({ method: 'inlet', pressureReference: 'absolute', density, pressure, vapour, velocity,
+    inletHeight: elevation, flangeHeight: 0, suctionLoss: loss, required });
+  if (values) return { available: values.available, margin: values.margin };
 }
 
 export function pressureAtHead(total: Scalar, density: Scalar, velocity: Scalar, elevation: Scalar, atmosphere: Scalar) {
@@ -49,11 +51,14 @@ export function headAtPressure(absolute: Scalar, density: Scalar, velocity: Scal
 
 export function velocityTriangle(omega: Scalar, diameter: Scalar, tangential: Scalar, meridional: Scalar) {
   if (!nonnegative(omega) || !positive(diameter) || !finite(tangential) || !finite(meridional)) return;
-  const rim = omega * diameter / 2;
+  const rim = omega * (diameter / 2);
   const relativeTangential = tangential - rim;
   const absolute = Math.hypot(tangential, meridional);
   const relative = Math.hypot(relativeTangential, meridional);
-  return [rim, absolute, relative].every(finite) ? { rim, tangential, meridional, relativeTangential, absolute, relative } : undefined;
+  return [rim, absolute, relative].every(finite) ? { rim, tangential, meridional, relativeTangential, absolute, relative,
+    alpha: absolute > 0 ? Math.atan2(meridional, tangential) : undefined,
+    beta: relative > 0 ? Math.atan2(meridional, -relativeTangential) : undefined,
+  } : undefined;
 }
 
 export function eulerHead(inlet: ReturnType<typeof velocityTriangle>, outlet: ReturnType<typeof velocityTriangle>) {

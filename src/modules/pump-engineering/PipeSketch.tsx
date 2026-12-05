@@ -1,7 +1,10 @@
 import { useState, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
-import type { Boundary, HydraulicProject, LossKind, PipeSegment } from './model';
+import { FittingSymbol } from './HydraulicSymbols';
+import type { SystemResult } from './hydraulics';
+import type { Boundary, HydraulicProject, PipeSegment } from './model';
 import { finite } from './specialHydraulics';
+import { TechnicalVisual } from './TechnicalVisual';
 import { formatNumber } from './units';
 
 const boundaryNames: Record<Boundary['kind'], string> = {
@@ -9,17 +12,9 @@ const boundaryNames: Record<Boundary['kind'], string> = {
   'pipe-section': 'Rohrquerschnitt', 'free-jet': 'Freier Strahl',
 };
 
-function FittingSymbol({ kind }: { kind: LossKind }) {
-  return <svg viewBox="0 0 28 16" aria-hidden="true">
-    {['gate', 'ball-valve', 'check-valve', 'stop-valve'].includes(kind) ? <path d="M2 8h4m16 0h4M6 3v10L22 3v10Z" />
-      : kind.startsWith('elbow') ? <path d="M2 13h12V3h12" />
-        : kind.startsWith('tee') ? <path d="M2 11h24M14 11V3" />
-          : <path d="M2 8h24m-16-4h8v8h-8Z" />}
-  </svg>;
-}
-
-export function PipeSketch({ project, onMove, onEdit }: {
+export function PipeSketch({ project, result, onMove, onEdit }: {
   project: HydraulicProject;
+  result?: SystemResult;
   onMove: (id: string, side: PipeSegment['side'], before?: string) => void;
   onEdit: (id: string) => void;
 }) {
@@ -60,6 +55,7 @@ export function PipeSketch({ project, onMove, onEdit }: {
         <ol className="pipe-sketch-path" aria-label={label}>{sections.map((pipe) => {
           const index = pipes.indexOf(pipe);
           const lumped = pipe.enabled && suction && resistance.suctionPercent !== undefined;
+          const data = result?.pipes.find(({ id }) => id === pipe.id);
           return <li key={pipe.id} className="pipe-sketch-segment" data-excluded={!pipe.enabled || lumped} draggable
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'move';
@@ -71,9 +67,14 @@ export function PipeSketch({ project, onMove, onEdit }: {
             <span>{finite(pipe.length) ? `${formatNumber(pipe.length)} m` : 'Länge offen'} · {finite(pipe.diameter) ? `Ø ${formatNumber(pipe.diameter * 1000)} mm` : 'Durchmesser offen'}</span>
             {(finite(pipe.startElevation) || finite(pipe.endElevation)) && <span>Höhen {finite(pipe.startElevation) ? `${formatNumber(pipe.startElevation)} m` : '–'} → {finite(pipe.endElevation) ? `${formatNumber(pipe.endElevation)} m` : '–'}</span>}
             {(!pipe.enabled || lumped) && <span>{lumped ? 'Saugverlust pauschal' : 'Deaktiviert'}</span>}
-            {pipe.fittings.length > 0 && <ul>{pipe.fittings.map((item) => <li key={item.id} data-excluded={!item.enabled}>
-              <FittingSymbol kind={item.kind} /><span>{finite(item.count) ? `${item.count} × ` : ''}{item.name || 'Einbau'}{item.enabled ? '' : ' (deaktiviert)'}</span>
-            </li>)}</ul>}
+            {data && <span>v {formatNumber(data.velocity)} m/s · Hᵥ {formatNumber(data.lossHead)} m</span>}
+            {pipe.fittings.length > 0 && <ul>{pipe.fittings.map((item) => {
+              const zeta = data?.fittings.find(({ id }) => id === item.id)?.zeta ?? (item.method === 'zeta' ? item.value : undefined);
+              return <li key={item.id} data-excluded={!item.enabled}>
+                <FittingSymbol kind={item.kind} /><span>{finite(item.count) ? `${item.count} × ` : ''}{item.name || 'Einbau'}
+                  {item.enabled && finite(zeta) ? ' · ζ ' + formatNumber(zeta) : ''}{item.enabled ? '' : ' (deaktiviert)'}</span>
+              </li>;
+            })}</ul>}
             <Button variant="secondary" onClick={() => onEdit(pipe.id)} aria-label={`Abschnitt ${index + 1} bearbeiten`}>Bearbeiten</Button>
           </li>;
         })}</ol>
@@ -83,8 +84,8 @@ export function PipeSketch({ project, onMove, onEdit }: {
   }
 
   return (
-    <figure className="pipe-sketch">
-      <figcaption className="panel-title">Rohrnetzskizze</figcaption>
+    <TechnicalVisual id="pipeOrder">
+      <div className="pipe-sketch">
       <p className="field-description">Ziehe Abschnitte vor oder hinter die Pumpe. Unter «Bearbeiten» lässt sich die Anlagenseite auch auswählen. Dort stehen Anfangs- und Endhöhe.</p>
       <div className="pipe-sketch-flow">
         <div className="pipe-sketch-node">{loop ? 'Beginn Kreislauf' : `Eintritt · ${boundaryNames[inlet.kind]}`}</div>
@@ -93,6 +94,7 @@ export function PipeSketch({ project, onMove, onEdit }: {
         {lane(false)}
         <div className="pipe-sketch-node">{loop ? '↻ Zurück zum Anfang' : `Austritt · ${boundaryNames[outlet.kind]}`}</div>
       </div>
-    </figure>
+      </div>
+    </TechnicalVisual>
   );
 }

@@ -5,6 +5,7 @@ export interface Unit {
 }
 
 export const gravity = 9.81;
+export const finite = (value: number | undefined): value is number => value !== undefined && Number.isFinite(value);
 export const units = {
   flow: [{ label: 'm³/h', factor: 1 / 3600 }, { label: 'm³/s', factor: 1 }, { label: 'l/s', factor: 0.001 }, { label: 'l/min', factor: 1 / 60000 }],
   massFlow: [{ label: 'kg/s', factor: 1 }, { label: 'kg/h', factor: 1 / 3600 }],
@@ -22,6 +23,7 @@ export const units = {
   number: [{ label: '–', factor: 1 }],
   quadratic: [{ label: 'm/(m³/h)²', factor: 3600 ** 2 }, { label: 'm/(m³/s)²', factor: 1 }, { label: 'm/(l/s)²', factor: 1e6 }],
   speed: [{ label: 'min⁻¹', factor: 2 * Math.PI / 60 }, { label: 'rad/s', factor: 1 }],
+  angle: [{ label: '°', factor: Math.PI / 180 }],
 } satisfies Record<string, Unit[]>;
 
 export function toSI(value: number, unit: Unit): number {
@@ -48,8 +50,9 @@ const decimalFormat = new Intl.NumberFormat('en-US', {
 });
 
 export function formatNumber(value: number): string {
+  if (!Number.isFinite(value)) return '–';
   const magnitude = Math.abs(value);
-  if (magnitude > 0 && magnitude < 0.1) return value.toExponential(2);
+  if ((magnitude > 0 && magnitude < 0.1) || magnitude >= 1e9) return value.toExponential(2);
 
   return decimalFormat.format(value === 0 ? 0 : value);
 }

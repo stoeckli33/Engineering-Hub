@@ -1,80 +1,46 @@
-import type { SystemResult } from './hydraulics';
-import { eulerHead, finite, velocityTriangle } from './specialHydraulics';
-import { TraceMath } from './TraceMath';
+import { CalculationStep, EquationTerms, type EquationTerm } from '../../components/CalculationStep';
+import type { CalculationState } from '../../components/CalculationTemplate';
+import { TraceMath } from '../../components/TraceMath';
+import { balanceSteps, rearrangedSteps } from './calculationSteps';
+import type { SystemResult, TraceStep } from './hydraulics';
+import type { velocityTriangle } from './specialHydraulics';
 import { formatNumber as fmt, gravity } from './units';
 
-interface Term { symbol: string; values: string; zero: boolean }
-
-function TermItem({ text, zero }: { text: string; zero: boolean }) {
-  return <div className="pump-live-term" data-cancelled={zero}><TraceMath value={text} />{zero && <span className="visually-hidden"> entfällt</span>}</div>;
+export function TraceResult({ step, state }: { step: TraceStep; state?: CalculationState }) {
+  return <CalculationStep title={step.label} formula={step.formula} substituted={step.substitution}
+    result={fmt(step.value) + (step.unit === '1' ? '' : ' ' + step.unit)} state={state}>
+    {step.note && <p className="field-description">{step.note}</p>}
+    {step.source && <p className="field-description">Quelle · {step.source}</p>}
+  </CalculationStep>;
 }
 
-function Sum({ terms, numeric }: { terms: readonly Term[]; numeric?: boolean }) {
-  return (
-    <div className="pump-live-math">
-      <TraceMath value={numeric ? '=' : 'Hₐ ='} />
-      {terms.map(({ symbol, values, zero }, index) => <div key={symbol} className="pump-live-item">
-        {index > 0 && <TraceMath value="+" />}<TermItem text={numeric ? values : symbol} zero={zero} />
-      </div>)}
-    </div>
-  );
-}
+export function BalancePreview({ result, state }: { result?: SystemResult; state: CalculationState }) {
+  if (!result) return <CalculationStep title="Erweiterte Bernoulli-Gleichung"
+    formula="Hₐ = (zₐ − zₑ) + (pₐ − pₑ)/(ρ·g) + (vₐ² − vₑ²)/(2·g) + ΣHᵥ,ᵢ" state={state} />;
 
-export function BalancePreview({ result, density }: { result: SystemResult; density?: number }) {
-  const { inlet, outlet, geodeticHead, pressureHead, velocityHead, lossHead } = result;
-  const terms: readonly Term[] = [
-    { symbol: 'Δz', values: `${fmt(geodeticHead)} m`, zero: geodeticHead === 0 },
-    { symbol: '(pₐ − pₑ)/(ρ·g)', values: inlet && outlet && finite(density)
-      ? `(${fmt(outlet.absolutePressure)} Pa − ${fmt(inlet.absolutePressure)} Pa)/(${fmt(density)} kg/m³ · ${gravity} m/s²)` : `${fmt(pressureHead)} m`, zero: pressureHead === 0 },
-    { symbol: '(vₐ² − vₑ²)/(2·g)', values: inlet && outlet
-      ? `((${fmt(outlet.velocity)} m/s)² − (${fmt(inlet.velocity)} m/s)²)/(2·${gravity} m/s²)` : `${fmt(velocityHead)} m`, zero: velocityHead === 0 },
-    { symbol: 'ΣHᵥ', values: `${fmt(lossHead)} m`, zero: lossHead === 0 },
-  ];
-  const target = result.target === 'outlet-pressure' ? 'Gesuchter Austrittsdruck'
-    : result.target === 'inlet-pressure' ? 'Gesuchter Eintrittsdruck' : 'Gesuchte Gesamtverlusthöhe';
-  const step = result.target === 'head' ? undefined : result.trace.find(({ label }) => label === target);
-  const lossPressure = result.target === 'loss' && result.trace.find(({ label }) => label === 'Druckverlust');
-  return (
-    <div className="pump-live-calculation">
-      <h4>Energiebilanz der Anlage</h4>
-      <Sum terms={terms} />
-      <Sum terms={terms} numeric />
-      <TraceMath value={`= ${fmt(result.head)} m`} />
-      {terms.some(({ zero }) => zero) && <p className="field-description">Rot durchgestrichene Terme sind für diese Eingaben null.</p>}
-      {step && <div>
-        <h4>{step.label}</h4><TraceMath value={step.formula} /><TraceMath value={`= ${step.substitution}`} />
-        <TraceMath value={`= ${fmt(step.value)} ${step.unit}`} />
-      </div>}
-      {lossPressure && <div><TraceMath value={lossPressure.formula} /><TraceMath value={`= ${lossPressure.substitution}`} /><TraceMath value={`= ${fmt(result.pressureLoss / 1000)} kPa`} /></div>}
-    </div>
-  );
+  const { formula, substituted, reasons } = balanceSteps(result);
+  return <div className="pump-stack">
+    <CalculationStep title="Erweiterte Bernoulli-Gleichung" formula={formula} substituted={substituted} result={fmt(result.head) + ' m'} state={state}>
+      {reasons.length > 0 && <ul className="field-description pump-status-list">{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+    </CalculationStep>
+    {rearrangedSteps(result).map((step) => <TraceResult key={step.label} step={step} state={state} />)}
+  </div>;
 }
 
 type Triangle = ReturnType<typeof velocityTriangle>;
 
-export function EulerPreview({ inlet, outlet }: { inlet: Triangle; outlet: Triangle }) {
-  const height = eulerHead(inlet, outlet);
-  const dropInlet = Boolean(inlet && inlet.rim * inlet.tangential === 0);
-  const dropOutlet = Boolean(outlet && outlet.rim * outlet.tangential === 0);
-
-  function line(numeric: boolean) {
-    const on = numeric && outlet ? `${fmt(outlet.rim)} m/s · ${fmt(outlet.tangential)} m/s` : 'u₂ · cᵤ₂';
-    const off = numeric && inlet ? `${fmt(inlet.rim)} m/s · ${fmt(inlet.tangential)} m/s` : 'u₁ · cᵤ₁';
-    return <div className="pump-live-math">
-      <TraceMath value={numeric ? '=' : 'H_Euler ='} />
-      <div className="pump-live-fraction">
-        <div className="pump-live-math"><TermItem text={on} zero={dropOutlet} /><TraceMath value="−" /><TermItem text={off} zero={dropInlet} /></div>
-        <TraceMath value={numeric ? `${gravity} m/s²` : 'g'} />
-      </div>
-      {numeric && height !== undefined && <TraceMath value={`= ${fmt(height)} m`} />}
-    </div>;
-  }
-
-  return (
-    <div className="pump-live-calculation">
-      <h4>Euler-Gleichung des Laufrads</h4>
-      {line(false)}
-      {height === undefined ? <p className="field-description">Die Zahlenwerte erscheinen, sobald unter «Laufradhydraulik» Drehzahl, Durchmesser und tangentiale Geschwindigkeiten vorliegen.</p> : line(true)}
-    </div>
-  );
+export function EulerPreview({ inlet, outlet, head }: { inlet: Triangle; outlet: Triangle; head?: number }) {
+  const cancelledInlet = inlet?.tangential === 0 ? 'Der Eintritt ist drallfrei. cᵤ₁ ist null.' : undefined;
+  const makeFraction = (numeric: boolean) => {
+    const terms: EquationTerm[] = [
+      { text: numeric && outlet ? fmt(outlet.rim) + ' m/s · ' + fmt(outlet.tangential) + ' m/s' : 'u₂ · cᵤ₂' },
+      { text: '−' },
+      { text: numeric && inlet ? fmt(inlet.rim) + ' m/s · ' + fmt(inlet.tangential) + ' m/s' : 'u₁ · cᵤ₁', cancelled: cancelledInlet },
+    ];
+    return <div className="pump-math-fraction"><EquationTerms terms={terms} /><TraceMath value={numeric ? gravity + ' m/s²' : 'g'} /></div>;
+  };
+  return <CalculationStep title="Euler-Gleichung" formula={<><TraceMath value="H_th =" />{makeFraction(false)}</>}
+    substituted={head === undefined ? undefined : makeFraction(true)} result={head === undefined ? undefined : fmt(head) + ' m'}>
+    {cancelledInlet && <p className="field-description">{cancelledInlet}</p>}
+  </CalculationStep>;
 }

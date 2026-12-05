@@ -7,26 +7,26 @@ export type LocalInput = keyof typeof localInputs;
 export type LocalValues = Partial<Record<LocalInput, number>>;
 
 export const localInputs = {
-  flow: { label: 'Volumenstrom Q', units: units.flow },
-  diameter: { label: 'Rohrinnendurchmesser D', units: units.length },
-  velocity: { label: 'Strömungsgeschwindigkeit v', units: units.velocity },
-  length: { label: 'Rohrlänge L', units: units.length },
-  head: { label: 'Verlusthöhe Hᵥ', units: units.length },
-  massFlow: { label: 'Massenstrom ṁ', units: units.massFlow },
-  area: { label: 'Querschnitt A', units: units.area },
-  pressure: { label: 'Druckdifferenz Δp', units: units.pressure },
-  inletPressure: { label: 'Eintrittsdruck pₑ', units: units.pressure },
-  outletPressure: { label: 'Austrittsdruck pₐ (gleicher Druckbezug)', units: units.pressure },
-  pressureHead: { label: 'Druckhöhenanteil Δp/(ρ·g)', units: units.length },
-  dynamicHead: { label: 'Dynamische Förderhöhe Hdyn', units: units.length },
-  elevation: { label: 'Geodätischer Höhenunterschied Δz', units: units.length },
-  velocityHead: { label: 'Geschwindigkeitshöhendifferenz ΔHvel', units: units.length },
-  density: { label: 'Dichte ρ', units: units.density },
-  lossPressure: { label: 'Druckverlust Δpᵥ', units: units.pressure },
-  frictionFactor: { label: 'Darcy-Beiwert λ', units: units.number },
-  kinematic: { label: 'Kinematische Viskosität ν', units: units.kinematicViscosity },
-  dynamic: { label: 'Dynamische Viskosität μ', units: units.dynamicViscosity },
-} satisfies Record<string, { label: string; units: Unit[] }>;
+  flow: { name: 'Volumenstrom', symbol: 'Q', units: units.flow },
+  diameter: { name: 'Rohrinnendurchmesser', symbol: 'D', units: units.length },
+  velocity: { name: 'Strömungsgeschwindigkeit', symbol: 'v', units: units.velocity },
+  length: { name: 'Rohrlänge', symbol: 'L', units: units.length },
+  head: { name: 'Verlusthöhe', symbol: 'Hᵥ', units: units.length },
+  massFlow: { name: 'Massenstrom', symbol: 'ṁ', units: units.massFlow },
+  area: { name: 'Querschnitt', symbol: 'A', units: units.area },
+  pressure: { name: 'Druckdifferenz', symbol: 'Δp', units: units.pressure },
+  inletPressure: { name: 'Eintrittsdruck', symbol: 'pₑ', units: units.pressure },
+  outletPressure: { name: 'Austrittsdruck', symbol: 'pₐ', units: units.pressure },
+  pressureHead: { name: 'Druckhöhenanteil', symbol: 'ΔH_p', units: units.length },
+  dynamicHead: { name: 'Dynamische Förderhöhe', symbol: 'H_dyn', units: units.length },
+  elevation: { name: 'Geodätischer Höhenunterschied', symbol: 'Δz', units: units.length },
+  velocityHead: { name: 'Geschwindigkeitshöhendifferenz', symbol: 'ΔH_vel', units: units.length },
+  density: { name: 'Dichte', symbol: 'ρ', units: units.density },
+  lossPressure: { name: 'Druckverlust', symbol: 'Δpᵥ', units: units.pressure },
+  frictionFactor: { name: 'Darcy-Beiwert', symbol: 'λ', units: units.number },
+  kinematic: { name: 'Kinematische Viskosität', symbol: 'ν', units: units.kinematicViscosity },
+  dynamic: { name: 'Dynamische Viskosität', symbol: 'μ', units: units.dynamicViscosity },
+} satisfies Record<string, { name: string; symbol: string; units: Unit[] }>;
 
 interface LocalCalculationDefinition {
   label: string;
@@ -34,45 +34,45 @@ interface LocalCalculationDefinition {
   formula: string;
   unit?: string;
   calculate: (values: Record<LocalInput, number>) => number;
-  substitute: (values: Record<LocalInput, number>) => string;
 }
 
-const fmt = formatNumber;
+export function localParameter(target: LocalTarget, key: LocalInput) {
+  if (key === 'head' && (target === 'power' || target === 'elevation')) {
+    return { name: 'Anlagenförderhöhe', symbol: target === 'power' ? 'H' : 'Hₐ', units: units.length };
+  }
+  return localInputs[key];
+}
 
 function calculation(label: string, keys: readonly LocalInput[], formula: string, unit: string | undefined, calculate: LocalCalculationDefinition['calculate']): LocalCalculationDefinition {
-  return { label, keys, formula, unit, calculate, substitute: (values) => keys.map((key) => {
-    const entry = localInputs[key];
-    const siUnit = entry.units.find((option) => option.factor === 1 && !('offset' in option))?.label;
-    return `${entry.label} = ${fmt(values[key])}${siUnit && siUnit !== '–' ? ` ${siUnit}` : ''}`;
-  }).join(' · ') };
+  return { label, keys, formula, unit, calculate };
+}
+
+export function localSiUnit(options: Unit[]) {
+  return options.find((option) => option.factor === 1 && !('offset' in option))?.label ?? '–';
 }
 
 export const localCalculations = {
   velocity: {
     label: 'Strömungsgeschwindigkeit v', keys: ['flow', 'diameter'], formula: 'v = 4·Q/(π·D²)', unit: 'm/s',
     calculate: ({ flow, diameter }) => 4 * flow / (Math.PI * diameter ** 2),
-    substitute: ({ flow, diameter }) => `v = 4·(${fmt(flow)} m³/s)/(π·(${fmt(diameter)} m)²)`,
   },
   diameter: {
     label: 'Rohrinnendurchmesser D', keys: ['flow', 'velocity'], formula: 'D = √(4·Q/(π·v))', unit: 'm',
     calculate: ({ flow, velocity }) => Math.sqrt(4 * flow / (Math.PI * velocity)),
-    substitute: ({ flow, velocity }) => `D = √(4·(${fmt(flow)} m³/s)/(π·(${fmt(velocity)} m/s)))`,
   },
   friction: {
     label: 'Darcy-Rohrreibungsbeiwert λ', keys: ['head', 'diameter', 'length', 'velocity'], formula: 'λ = 2·g·Hᵥ·D/(L·v²)',
     calculate: ({ head, diameter, length, velocity }) => 2 * gravity * head * diameter / (length * velocity ** 2),
-    substitute: ({ head, diameter, length, velocity }) => `λ = 2·(${fmt(gravity)} m/s²)·(${fmt(head)} m)·(${fmt(diameter)} m)/((${fmt(length)} m)·(${fmt(velocity)} m/s)²)`,
   },
   zeta: {
     label: 'Einzelverlustbeiwert ζ', keys: ['head', 'velocity'], formula: 'ζ = 2·g·Hᵥ/v²',
     calculate: ({ head, velocity }) => 2 * gravity * head / velocity ** 2,
-    substitute: ({ head, velocity }) => `ζ = 2·(${fmt(gravity)} m/s²)·(${fmt(head)} m)/(${fmt(velocity)} m/s)²`,
   },
   flow: calculation('Volumenstrom Q', ['velocity', 'area'], 'Q = v·A', 'm³/s', ({ velocity, area }) => velocity * area),
   massFlow: calculation('Massenstrom ṁ', ['density', 'flow'], 'ṁ = ρ·Q', 'kg/s', ({ density, flow }) => density * flow),
   area: calculation('Rohrquerschnitt A', ['diameter'], 'A = π·D²/4', 'm²', ({ diameter }) => Math.PI * diameter ** 2 / 4),
   pressure: calculation('Druckdifferenz Δp', ['outletPressure', 'inletPressure'], 'Δp = pₐ − pₑ', 'Pa', ({ outletPressure, inletPressure }) => outletPressure - inletPressure),
-  elevation: calculation('Geodätischer Höhenunterschied Δz', ['head', 'pressureHead', 'dynamicHead'], 'Δz = Hₐ − Δp/(ρ·g) − H_dyn', 'm', ({ head, pressureHead, dynamicHead }) => head - pressureHead - dynamicHead),
+  elevation: calculation('Geodätischer Höhenunterschied Δz', ['head', 'pressureHead', 'dynamicHead'], 'Δz = Hₐ − ΔH_p − H_dyn', 'm', ({ head, pressureHead, dynamicHead }) => head - pressureHead - dynamicHead),
   staticHead: calculation('Statische Förderhöhe Hstat', ['elevation', 'pressure', 'density'], 'H_stat = Δz + Δp/(ρ·g)', 'm', ({ elevation, pressure, density }) => elevation + pressure / (density * gravity)),
   dynamicHead: calculation('Dynamische Förderhöhe Hdyn', ['velocityHead', 'head'], 'H_dyn = ΔH_vel + Hᵥ', 'm', ({ velocityHead, head }) => velocityHead + head),
   lossPressure: calculation('Druckverlust Δpᵥ', ['density', 'head'], 'Δpᵥ = ρ·g·Hᵥ', 'Pa', ({ density, head }) => density * gravity * head),
@@ -104,5 +104,13 @@ export function solveLocal(target: LocalTarget, values: LocalValues) {
   const value = definition.calculate(complete);
   if (!Number.isFinite(value)) return { invalid: definition.keys };
 
-  return { value, substitution: definition.substitute(complete), formula: definition.formula, unit: definition.unit };
+  const constants = new Map([['g', `(${gravity} m/s²)`]]);
+  for (const key of definition.keys) {
+    const { symbol, units: choices } = localParameter(target, key);
+    const unit = localSiUnit(choices);
+    constants.set(symbol, `(${formatNumber(complete[key])}${unit === '–' ? '' : ' ' + unit})`);
+  }
+  const rightSide = definition.formula.split(' = ')[1];
+  const substitution = rightSide.replace(/[\p{L}\p{M}Δₐₑᵥ_]+/gu, (symbol) => constants.get(symbol) ?? symbol);
+  return { value, substitution, formula: definition.formula, unit: definition.unit };
 }
