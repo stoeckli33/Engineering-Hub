@@ -1,0 +1,102 @@
+.plant-cabinet-page { gap: var(--space-3); }
+.plant-cabinet-page .page-header { margin-block-end: var(--space-1); }
+
+.cabinet-stack,
+.cabinet-footer,
+.cabinet-layout {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--space-3);
+}
+
+.cabinet-stack > p,
+.cabinet-feedback p { margin: 0; }
+
+.cabinet-layout { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.cabinet-scene { min-inline-size: 0; inline-size: min(100%, 43rem); }
+
+@media (min-width: 48.001rem) {
+  .cabinet-layout[data-selected='true'] {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .cabinet-layout[data-selected='false'] .cabinet-scene { justify-self: center; }
+}
+
+.cabinet-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.cabinet-actions > .button { white-space: normal; }
+.cabinet-actions > .input-field { max-inline-size: 100%; }
+.cabinet-actions input[type='file'] { max-inline-size: 100%; }
+
+.cabinet-fields,
+.cabinet-shelf-settings,
+.cabinet-measurement-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  min-inline-size: 0;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.cabinet-shelf-settings .input-section,
+.cabinet-setup .cabinet-fields > .input-section {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  min-inline-size: 0;
+  padding: var(--space-3);
+  gap: var(--space-3);
+}
+
+.cabinet-measurement-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); align-items: end; }
+.cabinet-measurement-row > .button { justify-self: start; }
+
+.cabinet-setup,
+.cabinet-footer .tool-section { padding: var(--space-3); }
+.cabinet-footer details { display: block; }
+.cabinet-disclosure:not(.tool-section) {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  padding: var(--space-2) var(--space-3);
+}
+
+.cabinet-disclosure > summary { cursor: pointer; font-weight: 650; }
+.cabinet-disclosure[open] > :not(summary) { margin-block-start: var(--space-3); }
+.cabinet-disclosure ul { margin: 0; }
+
+.cabinet-add-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, min(26%, 11rem));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.cabinet-add-preview {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  padding: var(--space-2);
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+
+.cabinet-placement-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cabinet-placement-list > li {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: var(--space-2);
+}
+
+@media (max-width: 26rem) {
+  .cabinet-add-layout { grid-template-columns: minmax(0, 1fr); }
+  .cabinet-add-preview { inline-size: 6.5rem; }
+  .cabinet-placement-list > li { grid-template-columns: minmax(0, 1fr); }
+}

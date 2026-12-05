@@ -1,0 +1,146 @@
+.cabinet-frame {
+  container-type: inline-size;
+  display: grid;
+  min-inline-size: 0;
+  isolation: isolate;
+  border: 0.25rem solid var(--color-border-strong);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--color-reflection);
+}
+
+.cabinet-shelf {
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+  border-inline: 1px solid var(--color-border);
+  background: linear-gradient(135deg, var(--color-reflection), transparent 42%), var(--color-background);
+}
+
+.cabinet-shelf + .cabinet-shelf {
+  border-block-start: 0.25rem solid var(--color-border-strong);
+}
+
+.cabinet-shelf[data-drop-active='true'] {
+  background: var(--color-accent-soft);
+  box-shadow: inset 0 0 0 2px var(--color-accent-border);
+}
+
+.cabinet-shelf-heading {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-1) 0;
+  line-height: 1.25;
+}
+
+.cabinet-shelf-name {
+  font-size: var(--card-title-size);
+  font-weight: 700;
+}
+
+.cabinet-shelf-meta,
+.cabinet-shelf-empty {
+  color: var(--color-text-secondary);
+  font-size: var(--card-description-size);
+}
+
+.cabinet-shelf-meta { overflow-wrap: anywhere; }
+
+.cabinet-shelf-scene {
+  position: relative;
+  display: grid;
+  min-block-size: calc(clamp(5rem, 15cqi, 6.25rem) + var(--cabinet-shelf-ratio) * 1.75rem);
+}
+
+.cabinet-shelf-scene:has(.cabinet-plant)::before {
+  content: '';
+  position: absolute;
+  inset-inline: calc(-1 * var(--space-2));
+  inset-block-end: var(--space-5);
+  border-block-start: 1px solid var(--color-border-strong);
+  pointer-events: none;
+}
+
+.cabinet-led {
+  position: absolute;
+  border-radius: var(--radius-pill);
+  block-size: 0.2rem;
+  background: #eef6ff;
+  box-shadow: 0 0 2px 1px var(--color-border-strong), 0 0 14px 2px #a0d2ff80;
+  transform: translateY(50%);
+}
+
+.cabinet-shelf-plants {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 6.5rem));
+  justify-content: center;
+  align-content: end;
+  align-items: end;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.cabinet-shelf-empty {
+  grid-column: 1 / -1;
+  align-self: end;
+  justify-self: center;
+  padding: var(--space-2) var(--space-1);
+}
+
+.cabinet-shelf .button.cabinet-plant {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: end;
+  gap: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-text);
+  padding: 0 var(--space-1);
+  font-size: var(--card-description-size);
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.button.cabinet-plant:hover:not(:disabled),
+.button.cabinet-plant[aria-pressed='true'] {
+  border-color: var(--color-accent-border);
+  background: color-mix(in srgb, var(--color-accent-soft) 60%, transparent);
+}
+
+.button.cabinet-plant > span {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cabinet-botanical {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 8rem;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.cabinet-plant .cabinet-botanical {
+  inline-size: calc(100% + var(--space-1));
+  max-inline-size: none;
+  block-size: clamp(4rem, 22cqi, 7.5rem);
+  margin-block-end: calc(-1 * var(--space-1));
+  pointer-events: none;
+}
+
+.cabinet-pot-shadow {
+  fill: var(--color-text-secondary);
+  opacity: 0.32;
+}

@@ -1,0 +1,148 @@
+.cabinet-plant-details {
+  display: grid;
+  min-inline-size: 0;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.cabinet-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cabinet-detail-heading h2 {
+  min-inline-size: 0;
+  font-size: clamp(1.125rem, 3vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+
+.cabinet-detail-back { flex: none; }
+
+.cabinet-plant-details :is(.chart-panel, .input-section) { padding: var(--space-3); }
+
+.cabinet-plant-details .input-section {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.75rem), 1fr));
+  gap: var(--space-3);
+}
+
+.cabinet-plant-details .input-section > :is(.input-field, .select-field) {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-1);
+}
+
+.cabinet-plant-details .field-label { overflow-wrap: break-word; }
+
+.cabinet-detail-light {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-2);
+}
+
+.cabinet-detail-light .result-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-1);
+  padding: var(--space-3);
+}
+.cabinet-detail-light .result-value { margin: 0; }
+
+.cabinet-plant-notes { grid-column: 1 / -1; }
+.cabinet-plant-notes textarea { resize: vertical; }
+.cabinet-detail-lamp, .cabinet-detail-source { margin: 0; }
+
+.cabinet-light-chart {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.cabinet-light-chart text { fill: var(--color-text-secondary); font-size: 13px; }
+
+.cabinet-target-band {
+  fill: color-mix(in srgb, var(--chart-head) 22%, transparent);
+  stroke: var(--chart-head);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.cabinet-chart-grid, .cabinet-chart-axes, .cabinet-calibration-line {
+  fill: none;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.cabinet-chart-grid { stroke: var(--color-border); }
+.cabinet-chart-axes { stroke: var(--color-border-strong); }
+.cabinet-calibration-line { stroke: var(--chart-fittings); stroke-dasharray: 4 3; stroke-width: 1.6; }
+.cabinet-calibration-dot { fill: var(--chart-fittings); }
+.cabinet-specimen-point { --chart-marker: var(--chart-suction); }
+.cabinet-specimen-point[data-light-source='estimated'] { --chart-marker: var(--chart-dynamic); }
+.cabinet-specimen-point circle { fill: var(--chart-marker); stroke: var(--color-background); stroke-width: 1.5; }
+
+.cabinet-specimen-point .cabinet-point-text {
+  fill: var(--color-text);
+  stroke: var(--color-surface);
+  stroke-width: 3px;
+  paint-order: stroke;
+  font-weight: 700;
+}
+
+.cabinet-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: .875rem;
+}
+
+.cabinet-chart-legend li { display: flex; align-items: baseline; gap: var(--space-1); }
+
+.cabinet-chart-key {
+  flex: 0 0 .7em;
+  block-size: .7em;
+  border-radius: var(--radius-pill);
+  background: var(--chart-suction);
+}
+
+.cabinet-chart-key[data-key='target'] {
+  background: color-mix(in srgb, var(--chart-head) 22%, transparent);
+  border: 1px solid var(--chart-head);
+  border-radius: var(--radius-small);
+}
+
+.cabinet-chart-key[data-key='calibration'] { background: var(--chart-fittings); }
+.cabinet-chart-key[data-key='estimated'] { background: var(--chart-dynamic); }
+
+.cabinet-chart-hint {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: .875rem;
+}
+
+@media (max-width: 48rem) {
+  .cabinet-plant-details {
+    position: fixed;
+    z-index: 11;
+    inset: 0;
+    padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right)) max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block-start: 4rem;
+    background: var(--color-background);
+  }
+
+  .cabinet-detail-heading {
+    position: sticky;
+    z-index: 1;
+    inset-block-start: 0;
+    padding-block: var(--space-1);
+    background: var(--color-background);
+  }
+}

@@ -1,5 +1,6 @@
 import { PumpSizingPage } from '../modules/pump-sizing/PumpSizingPage';
 import { pumpEngineering } from '../modules/pump-engineering/registry';
+import { plantCabinet } from '../modules/plant-cabinet/registry';
 import { pressureVessels } from '../modules/pressure-vessels/registry';
 import type { CategoryEntry, RegistryEntry } from './toolRegistryTypes';
 
@@ -61,11 +62,14 @@ export const toolRegistry: CategoryEntry = {
       kind: 'category',
       id: 'plant-guide',
       category: 'dashboard',
-      title: 'Plant Guide',
-      description: 'Die Beleuchtung für Pflanzenvitrinen planen.',
+      title: 'Pflanzen-Guide',
+      description: 'Pflanzenvitrinen einrichten und die Beleuchtung planen.',
       icon: '♧',
       path: '/plant-guide',
+      synonyms: ['Plant Guide'],
+      defaultChildId: plantCabinet.id,
       children: [
+        plantCabinet,
         {
           kind: 'tool',
           id: 'plant-lighting',

@@ -27,4 +27,11 @@ describe('registry search', () => {
       expect(searchTools(index, query).some(({ entry }) => entry.id === 'extension')).toBe(true);
     }
   });
+
+  it('finds the cabinet by name, plant species and lamp', () => {
+    const index = createSearchIndex(toolRegistry);
+    for (const query of ['meine vitrine', 'monstera', 'cosmorrow']) {
+      expect(searchTools(index, query)[0]?.entry.path).toBe('/plant-guide/meine-vitrine');
+    }
+  });
 });

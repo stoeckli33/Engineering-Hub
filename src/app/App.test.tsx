@@ -58,6 +58,15 @@ describe('application routes', () => {
     expect(markup).toContain('Eingaben für Förderstrom und Förderhöhe');
   });
 
+  it('opens the three cabinet shelves from the plant guide and the direct route', () => {
+    for (const path of ['/plant-guide', '/plant-guide/meine-vitrine']) {
+      const markup = renderRoute(path);
+      expect(markup).toContain('<h1 class="page-title">Meine Vitrine</h1>');
+      expect(markup.match(/data-shelf="(?:top|middle|bottom)"/g)).toHaveLength(3);
+      expect(markup).toContain('href="/plant-guide/pflanzenbeleuchtung"');
+    }
+  });
+
   it('provides a way back to the overview on unknown paths', () => {
     const markup = renderRoute('/unbekannt');
 
