@@ -12,11 +12,14 @@ function renderRoute(path: string) {
 
 describe('Pump Engineering navigation and default project', () => {
   it('has calculation and project pages on the registered overview', () => {
-    const overview = renderRoute(pumpEngineeringPath);
-
-    expect(overview).toContain(`href="${projectOverviewPath}"`);
-    expect(overview).toContain(`href="${systemCalculationPath}"`);
-    for (const { id } of pumpTopics) expect(overview).not.toContain(`id="pump-${id}"`);
+    for (const path of ['/pumpentechnik', pumpEngineeringPath]) {
+      const overview = renderRoute(path).split('<main')[1];
+      expect(overview).toContain('>Fluidmechanik</h1>');
+      expect(overview).toContain(`href="${projectOverviewPath}"`);
+      expect(overview).toContain(`href="${systemCalculationPath}"`);
+      expect(overview).not.toContain('Karten zum Verschieben gedrückt halten');
+      for (const { id } of pumpTopics) expect(overview).not.toContain(`id="pump-${id}"`);
+    }
   });
 
   it('shows the analytical example and its live inputs on the direct calculator link', () => {
@@ -27,8 +30,10 @@ describe('Pump Engineering navigation and default project', () => {
     expect(calculator).toContain('Berechnung / Rechenweg');
     expect(calculator).toContain('Förderhöhe über Volumenstrom');
     expect(calculator).toContain('<mfrac>');
-    expect(calculator.indexOf('>Projektname</label>')).toBeLessThan(calculator.indexOf('>Berechnungsziel</legend>'));
-    expect(calculator.indexOf('>Berechnungsziel</legend>')).toBeLessThan(calculator.indexOf('>Gegebene Eingabeparameter</summary>'));
+    const goal = calculator.indexOf('>Berechnungsziel</h2>');
+    expect(goal).toBeGreaterThan(calculator.indexOf('>Projektname</label>'));
+    expect(goal).toBeLessThan(calculator.indexOf('>Gegebene Eingabeparameter</summary>'));
+    expect(calculator).toContain('>Fördermedium mit Feststoffgehalt</summary>');
     expect(calculator).toContain('Rohrnetzskizze');
     expect(calculator).toContain('pump-target-result');
     expect(calculator).toContain('>Zusätzliche Ergebnisse</summary>');

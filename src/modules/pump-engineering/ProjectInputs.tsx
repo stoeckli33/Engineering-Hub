@@ -1,12 +1,13 @@
 import { Button } from '../../components/Button';
-import { CalculationTemplate } from '../../components/CalculationTemplate';
+import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
 import { absolutePressure, pressureFromAbsolute, resolveViscosity } from './hydraulics';
 import type { HydraulicProject } from './model';
 import { PumpFormulas, PumpValues } from './PumpCalculationParts';
 import { QuantityField } from './QuantityField';
 import { mediaLibrary } from './referenceData';
-import { units } from './units';
+import { mixture } from './specialHydraulics';
+import { formatNumber, units } from './units';
 import { useValidationFields } from './validationFields';
 
 type Fluid = HydraulicProject['fluid'];
@@ -21,10 +22,11 @@ function FluidInputs({ fluid, showAtmosphere, onChange }: { fluid: Fluid; showAt
   const validation = useValidationFields();
   const viscosities = resolveViscosity(fluid);
   const viscosityModeLocked = fluid.viscosity !== undefined && viscosities === undefined;
+  const solids = mixture(fluid.density, fluid.solidsDensity, fluid.solidsFraction);
 
   return (
     <div className="pump-stack">
-      <CalculationTemplate inputs={<>
+      <CalculationTemplate inputTitle={false} inputs={<>
         <InputSection title="Fördermedium" description="Die Stoffwerte sind frei einstellbar. Eine Änderung der Temperatur berechnet die übrigen Stoffwerte nicht neu.">
           <InputField label="Bezeichnung des Fördermediums" value={fluid.name} onChange={(event) => onChange({ ...fluid, name: event.currentTarget.value })} />
           <QuantityField label="Dichte ρ" field="fluid.density" value={fluid.density} units={units.density} onValue={(density) => onChange({ ...fluid, density })} />
@@ -56,20 +58,26 @@ function FluidInputs({ fluid, showAtmosphere, onChange }: { fluid: Fluid; showAt
             <Button key={medium.name} variant="secondary" onClick={() => onChange({ ...fluid, ...medium })}>Richtwerte für {medium.name} übernehmen</Button>
           ))}
         </div>
-      </>} formulas={<PumpFormulas ids={['viscosity']} />}
-        results={viscosities && <PumpValues values={[
-          ['Dynamische Viskosität μ', viscosities.dynamic, 'Pa·s'],
-          ['Kinematische Viskosität ν', viscosities.kinematic * 1e6, 'mm²/s'],
-        ]} />} />
-      <details className="pump-disclosure" open={validation.has('fluid.vaporPressure') || validation.has('fluid.solidsFraction') || undefined}>
-        <summary>Optionale Stoffwerte<span className="field-description pump-summary-description">Ergänze bei Bedarf Temperatur, Dampfdruck oder Feststoffdaten für die Zusatzrechnungen.</span></summary>
-        <CalculationTemplate inputs={<InputSection title="Stoffwerte für weiterführende Berechnungen" description="Diese Werte werden im Projekt gespeichert. Die Anlagenberechnung verwendet derzeit die Stoffwerte eines homogenen Newtonschen Mediums.">
+      </>} formulas={<PumpFormulas ids={['viscosity']} />} />
+      <details className="pump-disclosure" open={validation.has('fluid.vaporPressure') || undefined}>
+        <summary>Temperatur und Dampfdruck</summary>
+        <div className="pump-compact-fields">
           <QuantityField label="Temperatur" value={fluid.temperature} units={units.temperature} onValue={(temperature) => onChange({ ...fluid, temperature })} />
           <QuantityField label="Dampfdruck pᵥ (absolut)" field="fluid.vaporPressure" value={fluid.vaporPressure} units={absolutePressureUnits} onValue={(vaporPressure) => onChange({ ...fluid, vaporPressure })} />
+          <QuantityField label="Spezifische Wärmekapazität" value={fluid.heatCapacity} units={units.heatCapacity} onValue={(heatCapacity) => onChange({ ...fluid, heatCapacity })} />
+        </div>
+      </details>
+      <details className="pump-disclosure" open={validation.has('fluid.solidsFraction') || undefined}>
+        <summary>Fördermedium mit Feststoffgehalt</summary>
+        <CalculationTemplate inputTitle={false} resultsBelowInputs inputs={<>
+          <p className="field-description">Flüssigkeitsdichte aus dem Fördermedium{fluid.density === undefined ? ' ergänzen.' : ' · ' + formatNumber(fluid.density) + ' kg/m³.'}</p>
           <QuantityField label="Feststoffkonzentration" field="fluid.solidsFraction" value={fluid.solidsFraction} units={units.percent} onValue={(solidsFraction) => onChange({ ...fluid, solidsFraction })} />
           <QuantityField label="Feststoffdichte" value={fluid.solidsDensity} units={units.density} onValue={(solidsDensity) => onChange({ ...fluid, solidsDensity })} />
-          <QuantityField label="Spezifische Wärmekapazität" value={fluid.heatCapacity} units={units.heatCapacity} onValue={(heatCapacity) => onChange({ ...fluid, heatCapacity })} />
-        </InputSection>} onReset={() => onChange({ ...fluid, temperature: undefined, vaporPressure: undefined, solidsFraction: undefined, solidsDensity: undefined, heatCapacity: undefined })} />
+        </>} formulas={<PumpFormulas ids={['solids']} />}
+          status={!solids && fluid.solidsDensity !== undefined && fluid.solidsFraction !== undefined && <CalculationStatus state="invalid">Prüfe Dichte, Feststoffdichte und Konzentration.</CalculationStatus>}
+          results={solids && <><PumpValues values={[
+            ['Mischungsdichte', solids.density, 'kg/m³', true], ['Massenanteil Feststoff', solids.massFraction * 100, '%'],
+          ]} /><p className="field-description">Die Anlagenberechnung verwendet die oben eingegebene Dichte.</p></>} />
       </details>
     </div>
   );
@@ -169,15 +177,15 @@ export function ProjectInputs({ project, onChange }: ProjectInputsProps) {
         </SelectField>
       </InputSection>
       <FluidInputs fluid={project.fluid} showAtmosphere={needsReference} onChange={(fluid) => onChange({ ...project, fluid })} />
-      {closedLoop ? <p className="field-description">Im geschlossenen Kreislauf beginnt und endet die Gesamtbilanz am selben Punkt. Höhen- und Druckdifferenz heben sich auf. Die Pumpe deckt die Rohr- und Einbauverluste.</p> : <CalculationTemplate inputs={<div className="pump-stack">
+      {closedLoop ? <p className="field-description">Im geschlossenen Kreislauf heben sich Höhen- und Druckdifferenz der Gesamtbilanz auf. Die Pumpe deckt die Rohr- und Einbauverluste.</p> : <CalculationTemplate inputTitle={false} inputs={<div className="pump-stack">
         <BoundaryInputs boundary={project.inlet} position="inlet" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={project.target === 'inlet-pressure'} onChange={(inlet) => onChange({ ...project, inlet })} />
         <BoundaryInputs boundary={project.outlet} position="outlet" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={project.target === 'outlet-pressure'} onChange={(outlet) => onChange({ ...project, outlet })} />
       </div>} formulas={<PumpFormulas ids={['pressure']} />} />}
       <details className="pump-disclosure" open={validation.has('loop.') || undefined}><summary>Pumpenaufstellung<span className="field-description pump-summary-description">Die Höhe der Saugflanschmitte dient als Bezug für die NPSH-Berechnung.</span></summary>
-        <CalculationTemplate inputs={<div className="pump-stack">
-          <QuantityField label="Höhe der Saugflanschmitte zₛ" description="Verwende das gleiche Nullniveau wie für Eintritt und Austritt. Setzt du den Flüssigkeitsspiegel des Saugbehälters auf 0 m, liegt der Flansch darüber bei positivem zₛ und darunter bei negativem zₛ. Die Differenz zₑ − zₛ geht in die NPSH-Berechnung ein." value={project.pumpElevation} units={units.length} onValue={(pumpElevation) => onChange({ ...project, pumpElevation })} />
+        <CalculationTemplate inputTitle={false} inputs={<div className="pump-stack">
+          <QuantityField label="Höhe der Saugflanschmitte zₛ" description="Verwende dasselbe Nullniveau wie am Eintritt. Bei einem Flüssigkeitsspiegel auf 0 m ist zₛ oberhalb positiv und unterhalb negativ." value={project.pumpElevation} units={units.length} onValue={(pumpElevation) => onChange({ ...project, pumpElevation })} />
           {closedLoop && <>
-            <InputField label="Gemeinsamen Druck- und Höhenbezug für NPSH und Druckverlauf eingeben" type="checkbox" checked={needsReference} onChange={(event) => onChange({ ...project, loopReference: event.currentTarget.checked })} />
+            <InputField label="Saugseitigen Bezugspunkt im Kreislauf angeben" type="checkbox" checked={needsReference} onChange={(event) => onChange({ ...project, loopReference: event.currentTarget.checked })} />
             {needsReference && <BoundaryInputs boundary={project.loopBoundary ?? { kind: 'pipe-section', pressureReference: 'absolute' }} position="loop" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={false} onChange={(loopBoundary) => onChange({ ...project, loopBoundary })} />}
           </>}
         </div>} onReset={() => onChange({ ...project, pumpElevation: undefined, loopReference: false, loopBoundary: undefined })} />

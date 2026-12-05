@@ -6,7 +6,7 @@ export const pumpTopics = [
   { id: 'druckverlauf', label: 'Druckberechnung und Druckverlauf', description: 'Ermittelt statischen Druck oder Energiehöhe und zeigt den Druck entlang der Rohrabschnitte.', formulas: ['pressure', 'loss'] },
   { id: 'laufradhydraulik', label: 'Geschwindigkeitsdreiecke und Euler-Gleichung', description: 'Aus den Geschwindigkeitsdreiecken ergibt sich die theoretische Förderhöhe des Laufrads.' },
   { id: 'energie', label: 'Leistungsberechnung & Wirkungsgrad', description: 'Berechnet die hydraulische Leistung, die Wellenleistung, den Pumpenwirkungsgrad und die Pumpenverluste.' },
-  { id: 'viskositaet', label: 'Viskosität und Feststoffe', description: 'Vergleicht Rohrverluste bei unterschiedlicher Viskosität und berechnet die Dichte einer Mischung.', formulas: ['viscosity', 'flow', 'friction'] },
+  { id: 'viskositaet', label: 'Viskositätseinfluss', description: 'Vergleicht Rohrverluste bei unterschiedlicher Viskosität.', formulas: ['viscosity', 'flow', 'friction'] },
   { id: 'druckstoss', label: 'Druckstoss', description: 'Schätzt die Druckänderung bei einer schnellen Änderung der Strömungsgeschwindigkeit ab.', formulas: ['surge'] },
 ] as const;
 

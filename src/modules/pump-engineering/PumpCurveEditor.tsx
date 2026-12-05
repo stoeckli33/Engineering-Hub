@@ -13,11 +13,11 @@ import { formatNumber as fmt, parseDecimal, units } from './units';
 export interface CurveRow { id: string; values: Partial<PumpPoint>; draft: Partial<Record<keyof PumpPoint, string>> }
 export const emptyCurveRows = () => Array.from({ length: 3 }, () => ({ id: newId(), values: {}, draft: {} }));
 const columns = [
-  ['flow', 'Volumenstrom Q', units.flow[0]],
-  ['head', 'Förderhöhe H', units.length[0]],
-  ['efficiency', 'Pumpenwirkungsgrad η', units.percent[0]],
-  ['required', 'NPSH erforderlich', units.length[0]],
-  ['shaft', 'Wellenleistung P_W', units.power[0]],
+  ['flow', 'Q', 'Volumenstrom Q', units.flow[0]],
+  ['head', 'H', 'Förderhöhe H', units.length[0]],
+  ['efficiency', 'η', 'Pumpenwirkungsgrad η', units.percent[0]],
+  ['required', 'NPSH erf.', 'NPSH erforderlich', units.length[0]],
+  ['shaft', 'P_W', 'Wellenleistung P_W', units.power[0]],
 ] as const;
 
 function text(value?: number, scale = 1) {
@@ -50,12 +50,12 @@ export function PumpCurveEditor({ rows, onRows, message, issue, operating, selec
     onRows(next.length >= 3 ? next : [...next, ...emptyCurveRows().slice(next.length)]);
     setClipboardMessage(imported.length + ' Kennlinienpunkte eingefügt.');
   }}>
-    <p className="field-description">Gib Stützpunkte derselben Pumpenkonfiguration und Drehzahl ein. Excel-Zeilen lassen sich in der angezeigten Spaltenreihenfolge einfügen. Q und H sind Pflichtwerte pro verwendeter Zeile.</p>
-    <DataTable caption="Stützpunkte der Pumpenkennlinie">
-      <thead><tr><th scope="col">Punkt</th>{columns.map(([key, label, unit]) => <th key={key} scope="col">{label} [{unit.label}]</th>)}<th scope="col">Aktion</th></tr></thead>
+    <p className="field-description">Mindestens drei Q-H-Punkte bei gleicher Drehzahl eingeben. Excel-Zeilen lassen sich in Spaltenreihenfolge einfügen.</p>
+    <DataTable className="pump-curve-entry" caption="Stützpunkte der Pumpenkennlinie">
+      <thead><tr><th scope="col">Punkt</th>{columns.map(([key, short, label, unit]) => <th key={key} scope="col" title={label}>{short} [{unit.label}]</th>)}<th scope="col">Aktion</th></tr></thead>
       <tbody>{rows.map((row, index) => (
         <tr key={row.id}><th scope="row">{index + 1}</th>
-          {columns.map(([key, label, unit]) => <td key={key}>
+          {columns.map(([key, , label, unit]) => <td key={key}>
             <input className="field-control" inputMode="decimal" aria-label={label + ', Punkt ' + (index + 1) + ' [' + unit.label + ']'}
               aria-invalid={((issue?.row === index && issue.fields.includes(key)) || (row.values[key] !== undefined && !finite(row.values[key]))) || undefined}
               value={row.draft[key] ?? (finite(row.values[key]) ? fmt(row.values[key]! / unit.factor) : '')}
@@ -66,7 +66,7 @@ export function PumpCurveEditor({ rows, onRows, message, issue, operating, selec
                   values: { ...row.values, [key]: parsed === undefined ? undefined : parsed * unit.factor } } : item));
               }} />
           </td>)}
-          <td><Button variant="secondary" aria-label={'Kennlinienpunkt ' + (index + 1) + ' entfernen'} onClick={() => onRows(rows.filter(({ id }) => id !== row.id))}>Entfernen</Button></td>
+          <td><Button variant="secondary" aria-label={'Kennlinienpunkt ' + (index + 1) + ' entfernen'} onClick={() => onRows(rows.filter(({ id }) => id !== row.id))}>×</Button></td>
         </tr>
       ))}</tbody>
     </DataTable>
@@ -99,7 +99,7 @@ export function PumpCurveEditor({ rows, onRows, message, issue, operating, selec
     {flow === 0 && points.length > 0 && <p className="field-description">Bei einem Soll-Volumenstrom von null ist die prozentuale Abweichung nicht definiert.</p>}
   </div>;
 
-  return <CalculationTemplate layout="stacked" inputs={table} formulas={<PumpFormulas ids={['operating']} />}
+  return <CalculationTemplate layout="wide-inputs" inputTitle={false} inputs={table} formulas={<PumpFormulas ids={['operating']} />}
     onReset={() => { onRows(emptyCurveRows()); onSelect(undefined); setClipboardMessage(''); }}
     results={!message ? summary : undefined}
     status={<CalculationStatus state={issue ? 'invalid' : message ? 'pending' : 'valid'}>{message ?? 'Die eingegebenen Stützpunkte bilden die Pumpenkennlinie.'}</CalculationStatus>} />;

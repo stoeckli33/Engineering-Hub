@@ -24,6 +24,7 @@ interface EntryDetails {
 
 export interface CategoryEntry extends EntryDetails {
   readonly kind: 'category';
+  readonly defaultChildId?: string;
   readonly children: readonly RegistryEntry[];
 }
 

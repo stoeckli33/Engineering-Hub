@@ -11,19 +11,22 @@ interface CalculationTemplateProps {
   diagrams?: ReactNode;
   onReset?: () => void;
   layout?: 'balanced' | 'wide-inputs' | 'stacked';
+  resultsBelowInputs?: boolean;
+  inputTitle?: false;
   title?: string;
 }
 
 export function CalculationTemplate({ visual, inputs, formulas, results, status, trace, diagrams, onReset,
-  layout = 'balanced', title }: CalculationTemplateProps) {
+  layout = 'balanced', resultsBelowInputs, inputTitle, title }: CalculationTemplateProps) {
   const id = useId();
   return (
     <section className="calculation-template" aria-labelledby={title ? id : undefined}>
       {title && <h3 className="calculation-title" id={id}>{title}</h3>}
-      <div className="calculation-grid" data-layout={layout} data-columns={Boolean(formulas && (visual || inputs || onReset))}>
+      <div className="calculation-grid" data-layout={layout} data-columns={Boolean(formulas && (visual || inputs || onReset))}
+        data-results-below-inputs={resultsBelowInputs || undefined}>
         {(visual || inputs || onReset) && <div className="calculation-inputs">
           {visual}
-          {inputs && <><h4>Eingabeparameter</h4>{inputs}</>}
+          {inputs && <>{inputTitle !== false && <h4>Eingabeparameter</h4>}{inputs}</>}
           {onReset && <div><Button variant="secondary" onClick={onReset}><span aria-hidden="true">↺</span> Zurücksetzen</Button></div>}
         </div>}
         {(results || status) && <div className="calculation-results">

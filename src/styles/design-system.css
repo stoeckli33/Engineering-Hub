@@ -122,6 +122,13 @@
 .calculation-inputs { grid-row: 1; }
 .calculation-results { border-block-start: 1px solid var(--color-border); padding-block-start: var(--space-4); }
 .calculation-inputs .input-section { border: 0; background: none; padding: 0; grid-template-columns: var(--calculation-column); }
+.quantity-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: repeat(4, auto);
+  column-gap: var(--space-2);
+  min-inline-size: 0;
+}
 .calculation-inputs > h4, .calculation-results > h4, .formula-panel-title { margin: 0; font-size: 1rem; }
 .calculation-grid .formula-panel { border: 0; background: none; padding: 0; }
 .calculation-grid .formula-group { background: var(--calculation-formula-surface); border: 1px solid var(--color-border); border-radius: var(--radius-medium); padding: var(--space-3); }
@@ -146,6 +153,9 @@
   .calculation-grid[data-columns='true'][data-layout='wide-inputs'] { grid-template-columns: var(--calculation-wide-inputs) var(--calculation-column); }
   .calculation-grid[data-columns='true']:not([data-layout='stacked']) > .calculation-formulas { grid-area: 1 / 2; }
   .calculation-grid[data-columns='true']:not([data-layout='stacked']) > :is(.calculation-results, .calculation-trace, .calculation-diagrams) { grid-column: 1 / -1; }
+  .calculation-grid[data-columns='true'][data-results-below-inputs='true']:not([data-layout='stacked']) { grid-template-rows: auto 1fr; }
+  .calculation-grid[data-columns='true'][data-results-below-inputs='true']:not([data-layout='stacked']) > .calculation-formulas { grid-row: 1 / span 2; }
+  .calculation-grid[data-columns='true'][data-results-below-inputs='true']:not([data-layout='stacked']) > .calculation-results { grid-area: 2 / 1; }
 }
 
 .tool-columns, .tool-sections {
@@ -429,6 +439,14 @@ button, input, select, textarea {
   justify-content: space-between;
   cursor: pointer;
 }
+
+.site-navigation__category {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--icon-button-size);
+}
+
+.site-navigation__category > .site-navigation__branch { justify-content: center; }
+.site-navigation__category .site-chevron { margin-inline-end: 0; }
 
 .site-chevron {
   inline-size: 0.42rem;

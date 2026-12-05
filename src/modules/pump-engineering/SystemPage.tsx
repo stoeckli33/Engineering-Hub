@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { ToolModuleProps } from '../../app/toolRegistryTypes';
 import { CalculationTemplate } from '../../components/CalculationTemplate';
-import { InputField, InputSection, SelectField } from '../../components/FormFields';
+import { InputField, SelectField } from '../../components/FormFields';
 import { ToolPage } from '../../pages/ToolPage';
 import { BalancePreview } from './CalculationPreview';
 import { displayedCurveRange, hasFixedLoss } from './curve';
 import { calculateSystem } from './hydraulics';
-import { HeadWaterfall } from './InstallationVisuals';
+import { CalculationTargetSketch, HeadWaterfall, InstallationVisual } from './InstallationVisuals';
 import { ImpellerPanel } from './ImpellerPanel';
 import { InversePanel } from './InversePanel';
 import { LocalCalculator } from './LocalCalculator';
@@ -71,7 +71,7 @@ export function SystemPage({ tool }: ToolModuleProps) {
   const panels = {
     laufradhydraulik: <ImpellerPanel referenceSpeed={speeds.reference} />,
     energie: <PowerPanel project={project} sources={pumpSources} />,
-    npsh: <NpshPanel project={project} sources={pumpSources} curve={curve} range={range} />,
+    npsh: <NpshPanel project={project} sources={pumpSources} curve={curve} range={range} plantResult={result} />,
     pumpenschaltungen: <div className="pump-stack"><PumpConfiguration /><ParallelPanel project={project} onChange={setProject} /></div>,
     aehnlichkeit: <AffinityPanel project={project} result={design} speeds={speeds} onSpeeds={setSpeeds} adjusted={adjusted} referencePoint={actual}
       onAddCurve={curve ? undefined : () => openTopic('betriebspunkt')}
@@ -110,16 +110,17 @@ export function SystemPage({ tool }: ToolModuleProps) {
   }
 
   return <ToolPage title={tool.title} description={tool.description} status={tool.status}
-    introduction={<section className="tool-section" aria-labelledby="hydraulic-project-heading">
+    introduction={<><section className="tool-section" aria-labelledby="hydraulic-project-heading">
       <h2 className="tool-section-title" id="hydraulic-project-heading">Projektname</h2>
       <div className="pump-project-name">
         <InputField label="Projektname" className="pump-project-control" value={project.name} onChange={(event) => setProject({ ...project, name: event.currentTarget.value })} />
         <Link to={projectOverviewPath}>Projektübersicht</Link>
       </div>
-    </section>}
-    slots={{
-      inputs: <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
-        <CalculationTemplate inputs={<InputSection title="Berechnungsziel">
+    </section>
+      <section className="tool-section" aria-labelledby="hydraulic-target-heading">
+        <h2 className="tool-section-title" id="hydraulic-target-heading">Berechnungsziel</h2>
+        <div className="pump-compact-fields">
+          <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
             <SelectField label="Gesuchte Grösse" error={analysis.issues.find((issue) => issue.fields?.includes('target'))?.message}
               value={project.target} onChange={(event) => setProject({ ...project, target: event.currentTarget.value as HydraulicProject['target'] })}>
               {targets.filter((target) => project.layout === 'open-path' || target === 'head' || target === 'loss' || target === project.target)
@@ -127,14 +128,23 @@ export function SystemPage({ tool }: ToolModuleProps) {
             </SelectField>
             {project.target !== 'head' && <QuantityField label="Vorgegebene Förderhöhe H" field="specifiedHead" value={project.specifiedHead}
               units={units.length} onValue={(specifiedHead) => setProject({ ...project, specifiedHead })} />}
-        </InputSection>} formulas={<PumpFormulas ids={['energy', 'flow']} />} />
+          </div></ValidationFields.Provider>
+          <CalculationTargetSketch target={project.target} />
+        </div>
+      </section>
+    </>}
+    slots={{
+      inputs: <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
         <ProjectInputs project={project} onChange={setProject} />
         {topicDetails('betriebspunkt', <PumpCurveEditor rows={rows} onRows={setRows} message={definition.message} issue={definition.issue}
           operating={operating} selected={actual} onSelect={setSelectedFlow} best={best} flow={project.flow} density={project.fluid.density} />)}
       </div></ValidationFields.Provider>,
       settings: <ValidationFields.Provider value={analysis.issues}>
         <details className="pump-disclosure" open><summary>Widerstände und Rohrabschnitte</summary>
-          <CalculationTemplate inputs={<ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />}
+          <CalculationTemplate inputTitle={false} inputs={<>
+            <ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />
+            {project.resistance.mode === 'sections' && <InstallationVisual project={project} result={result} />}
+          </>}
             formulas={<PumpFormulas ids={project.resistance.mode === 'sections' ? ['friction', 'loss'] : ['curve']} />} />
           {project.resistance.mode === 'sections' && <PipeEditor pipes={project.pipes} sketch={project} systemResult={result}
             onChange={(pipes) => setProject({ ...project, pipes })} />}
@@ -153,7 +163,10 @@ export function SystemPage({ tool }: ToolModuleProps) {
         <LocalCalculator /><InversePanel project={project} onChange={setProject} />
       </div>,
       tables: result && <details className="pump-disclosure"><summary>Bilanzgrenzen und Verlusttabellen</summary><DetailTables result={result} /></details>,
-      formulas: result && <Rechenweg trace={result.trace} state={state} />,
+      formulas: result && <details className="pump-disclosure"><summary>Ausführlicher Rechenweg</summary>
+        <CalculationTemplate inputTitle={false} inputs={<Rechenweg trace={result.trace} state={state} />}
+          formulas={<PumpFormulas ids={['energy', 'flow']} />} />
+      </details>,
       sources: <details className="pump-disclosure"><summary>Quellen anzeigen</summary><ul className="pump-status-list">
         <li>TU Graz, Auslegung von Pumpen und Anlagen, S. 64 und 70–76</li>
         <li>TU Graz, Berechnungen, Beispiele und Lösungen</li>

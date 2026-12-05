@@ -19,14 +19,21 @@ function CategoryBranch({ entry, ...props }: Omit<NavigationItemsProps, 'entries
   if (entry.children.length === 0) {
     return <NavLink className="site-navigation__link" to={entry.path} end onClick={props.onNavigate}>{entry.title}</NavLink>;
   }
+  const toggle = (
+    <button type="button" className="site-navigation__branch" aria-expanded={expanded} aria-controls={id} data-active={active}
+      aria-label={entry.defaultChildId ? `Unterpunkte für ${entry.title}` : undefined} onClick={() => setExpanded(!expanded)}>
+      {entry.defaultChildId ? null : entry.title}<span className="site-chevron" aria-hidden="true" />
+    </button>
+  );
   return (
     <>
-      <button type="button" className="site-navigation__branch" aria-expanded={expanded} aria-controls={id} data-active={active} onClick={() => setExpanded(!expanded)}>
-        {entry.title}<span className="site-chevron" aria-hidden="true" />
-      </button>
+      {entry.defaultChildId ? <div className="site-navigation__category">
+        <NavLink className="site-navigation__link" to={entry.path} end onClick={props.onNavigate}>{entry.title}</NavLink>
+        {toggle}
+      </div> : toggle}
       <div className="navigation-branch" id={id} data-open={expanded} inert={!expanded}>
         <div className="navigation-branch__contents">
-          <NavLink className="site-navigation__link" to={entry.path} end onClick={props.onNavigate}>Übersicht {entry.title}</NavLink>
+          {!entry.defaultChildId && <NavLink className="site-navigation__link" to={entry.path} end onClick={props.onNavigate}>Übersicht {entry.title}</NavLink>}
           <NavigationItems {...props} entries={entry.children} />
         </div>
       </div>

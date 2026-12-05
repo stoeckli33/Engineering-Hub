@@ -1,5 +1,6 @@
 import { PumpSizingPage } from '../modules/pump-sizing/PumpSizingPage';
 import { pumpEngineering } from '../modules/pump-engineering/registry';
+import { pressureVessels } from '../modules/pressure-vessels/registry';
 import type { CategoryEntry, RegistryEntry } from './toolRegistryTypes';
 
 export const toolRegistry: CategoryEntry = {
@@ -14,10 +15,12 @@ export const toolRegistry: CategoryEntry = {
       kind: 'category',
       id: 'pumps',
       category: 'dashboard',
-      title: 'Pumpentechnik',
-      description: 'Pumpen auslegen und Kennlinien vergleichen.',
+      title: 'Verfahrenstechnik',
+      description: 'Fluidmechanik · Pumpenauswahl',
       icon: '≈',
       path: '/pumpentechnik',
+      synonyms: ['Pumpentechnik', 'Transporttechnik'],
+      defaultChildId: pumpEngineering.id,
       children: [
         pumpEngineering,
         {
@@ -83,8 +86,7 @@ export const toolRegistry: CategoryEntry = {
       description: 'Technische Berechnungen für den Maschinenbau.',
       icon: '⚙\uFE0E',
       path: '/maschinenbau',
-      status: 'planned',
-      children: [],
+      children: [pressureVessels],
     },
     {
       kind: 'category',

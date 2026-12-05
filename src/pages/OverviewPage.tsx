@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { RegistryEntry } from '../app/toolRegistryTypes';
 import { Button } from '../components/Button';
@@ -28,7 +28,6 @@ export function OverviewPage({
   emptyMessage = 'Für diese Übersicht sind noch keine Einträge verfügbar.',
   children,
 }: OverviewPageProps) {
-  const instructions = useId();
   const grid = useRef<HTMLUListElement>(null);
   const previous = useRef(new Map<HTMLElement, { x: number; y: number }>());
   const focusEntry = useRef<string | undefined>(undefined);
@@ -111,16 +110,15 @@ export function OverviewPage({
     <>
       <PageHeading title={title} description={description} variant="overview" />
       {sortable && <div className="overview-order-controls">
-        <p className="field-description" id={instructions}>Karten zum Verschieben gedrückt halten oder Alt + ←/→ verwenden.</p>
-        <Button variant="secondary" disabled={!customized || !!preview} onClick={() => {
+        {customized && <Button variant="secondary" disabled={!!preview} onClick={() => {
           capturePositions();
           save([]);
           setAnnouncement('Standardreihenfolge wiederhergestellt.');
-        }}>Standardreihenfolge wiederherstellen</Button>
+        }}>Standardreihenfolge wiederherstellen</Button>}
         <p className="visually-hidden" role="status">{announcement}</p>
       </div>}
       {entries.length > 0 ? (
-        <ul className="overview-grid" role="list" ref={grid} data-sortable={sortable} data-dragging={!!preview} aria-describedby={sortable ? instructions : undefined}>
+        <ul className="overview-grid" role="list" ref={grid} data-sortable={sortable} data-dragging={!!preview}>
           {arranged.map((entry, index) => (
             <li key={entry.id} data-overview-entry={entry.id} data-moving={entry.id === preview?.id}
               onKeyDown={(event) => moveWithKeyboard(event, entry.id, index)}>

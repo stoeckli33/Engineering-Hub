@@ -8,7 +8,7 @@ describe('registry search', () => {
     const index = createSearchIndex(toolRegistry);
     const result = searchTools(index, 'ANLAGENBERECH');
     expect(result[0].entry.title).toBe('Anlagenberechnung');
-    expect(result[0].context).toContain('Pumpentechnik › Pump Engineering');
+    expect(result[0].context).toContain('Verfahrenstechnik › Fluidmechanik');
     expect(searchTools(index, 'aehnlichkeitsgesetze')[0].entry.title).toBe('Anlagenberechnung');
     expect(searchTools(index, 'sicher-nicht-registriert')).toEqual([]);
   });

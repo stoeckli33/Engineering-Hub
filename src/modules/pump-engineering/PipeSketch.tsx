@@ -86,7 +86,7 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
   return (
     <TechnicalVisual id="pipeOrder">
       <div className="pipe-sketch">
-      <p className="field-description">Ziehe Abschnitte vor oder hinter die Pumpe. Unter «Bearbeiten» lässt sich die Anlagenseite auch auswählen. Dort stehen Anfangs- und Endhöhe.</p>
+      <p className="field-description">Anlagenseite und Rohrhöhen lassen sich unter «Bearbeiten» ändern.</p>
       <div className="pipe-sketch-flow">
         <div className="pipe-sketch-node">{loop ? 'Beginn Kreislauf' : `Eintritt · ${boundaryNames[inlet.kind]}`}</div>
         {lane(true)}

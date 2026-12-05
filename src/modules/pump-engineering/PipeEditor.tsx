@@ -6,7 +6,7 @@ import { DataTable } from '../../components/ToolContent';
 import { TraceResult } from './CalculationPreview';
 import { FittingSymbol } from './HydraulicSymbols';
 import type { FittingResult, PipeResult, SystemResult } from './hydraulics';
-import { FittingVisual, InstallationVisual, PipeVisual } from './InstallationVisuals';
+import { FittingVisual, PipeVisual } from './InstallationVisuals';
 import { createPipe, newId, type HydraulicProject, type LossElement, type LossKind, type PipeSegment } from './model';
 import { positionPipe } from './pipeOrder';
 import { PipeSketch } from './PipeSketch';
@@ -223,12 +223,7 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
     onChange(ordered);
   }
 
-  return (
-    <div className="pump-stack">
-      {sketch && <><InstallationVisual project={sketch} result={systemResult} />
-        <PipeSketch project={sketch} result={systemResult} onMove={(id, side, before) => onChange(positionPipe(pipes, id, side, before))}
-          onEdit={(id) => { setEditingId(id); setFromSketch(id); }} /></>}
-      {pipes.length > 0 && (
+  const pipeTable = pipes.length > 0 && (
         <DataTable caption="Rohrleitungsabschnitte in Strömungsrichtung">
           <thead><tr><th scope="col">Abschnitt</th><th scope="col">Anlagenseite</th><th scope="col">Knoten</th><th scope="col">L (m)</th><th scope="col">D (mm)</th><th scope="col">Status</th><th scope="col">Bearbeitung</th></tr></thead>
           <tbody>
@@ -254,16 +249,22 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
             ))}
           </tbody>
         </DataTable>
-      )}
+  );
+  return (
+    <div className="pump-stack">
+      {sketch && <PipeSketch project={sketch} result={systemResult} onMove={(id, side, before) => onChange(positionPipe(pipes, id, side, before))}
+        onEdit={(id) => { setEditingId(id); setFromSketch(id); }} />}
       <div className="pump-actions">
         <Button onClick={() => {
           const pipe = createPipe();
           pipe.name = `Rohrleitung ${pipes.length + 1}`;
           pipe.startNode = pipes.at(-1)?.endNode ?? '';
           setEditingId(pipe.id);
+          setFromSketch(pipe.id);
           onChange([...pipes, pipe]);
         }}>Rohrabschnitt hinzufügen</Button>
       </div>
+      {sketch && pipeTable ? <details className="pump-disclosure"><summary>Rohrabschnittsliste</summary>{pipeTable}</details> : pipeTable}
       {selected && (
         <div className="pump-stack" id={editorId} ref={editor} tabIndex={-1}>
           <div className="pump-actions">

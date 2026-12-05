@@ -44,6 +44,8 @@ Navigation und lokale Suche übernehmen neue Registereinträge automatisch. Opti
 
 Das zentrale, typisierte Tool-Register bildet die Hierarchie der Kategorien, Unterkategorien und Anwendungen ab. Einträge beschreiben ID, Titel, Beschreibung, Symbol und Pfad. `category` verweist auf die ID der übergeordneten Kategorie. Kategorien können untergeordnete Einträge enthalten, Tools können ein Anwendungsmodul referenzieren. Routing, Navigation und Karten verwenden dieselben Registerdaten. Beim Hash-Routing steht der Pfad hinter `#` in der URL, damit sich auch tiefe Links auf einem statischen Host öffnen lassen. [Tool-Register](src/app/toolRegistry.ts)
 
+Eine Kategorie mit `defaultChildId` öffnet an ihrem Pfad direkt den angegebenen Eintrag aus ihrer `children`-Liste. Weitere Einträge sind über den aufklappbaren Navigationszweig erreichbar. [Beispiele im Tool-Register](src/app/toolRegistry.ts)
+
 `OverviewPage` rendert das Dashboard und jede weitere Übersicht aus den übergebenen Einträgen. Die Kartenzahl folgt der Eintragsliste und hängt weder von der Kategorie noch von der Hierarchieebene ab.
 
 `ToolPage` stellt das gemeinsame Layout für Anwendungen bereit. Über `slots` können Module Eingaben, Einstellungen, Ergebnisse, Diagramme, Tabellen, Formeln, Warnungen, Quellen sowie Import und Export als React-Inhalte übergeben. Die Seite zeigt die belegten Bereiche an. Zusätzliche individuelle Inhalte lassen sich als `children` einfügen.

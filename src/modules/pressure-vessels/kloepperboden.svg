@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 67 426 178" role="img" aria-labelledby="dished-head-title dished-head-description">
+  <title id="dished-head-title">Klöpperboden im Schnitt</title>
+  <desc id="dished-head-description">Masslinien zeigen Dₐ am äusseren Bord, s an dessen Schnittkante, r₁ an der Innenwölbung sowie r₂ am inneren Übergang zum Bord. h₁ misst den geraden Bord, h₂ reicht von der Bordoberkante zum inneren Scheitel, h₃ von der Bordunterkante zum inneren Scheitel.</desc>
+  <defs>
+    <marker id="dished-head-arrow" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0L8 3L0 6Z" fill="currentColor" />
+    </marker>
+    <pattern id="dished-head-hatching" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <path d="M0 0V5" stroke="currentColor" stroke-opacity=".38" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <path d="M192 72V212" fill="none" stroke="currentColor" stroke-width=".65" stroke-dasharray="10 3 2 3" opacity=".6" />
+  <path d="M56 185V140 A37.2 37.2 0 0 1 78.19 105.96 A282 282 0 0 1 305.81 105.96 A37.2 37.2 0 0 1 328 140V185
+           H318V140 A27.2 27.2 0 0 0 301.78 115.11 A272 272 0 0 0 82.22 115.11 A27.2 27.2 0 0 0 66 140V185Z"
+        fill="url(#dished-head-hatching)" stroke="currentColor" stroke-width="1.5" />
+
+  <g fill="none" stroke="currentColor" stroke-width=".8">
+    <path d="M56 189V230M328 189V230M66 189V206M192 91.98H401M332 140H362M332 185H401" opacity=".65" />
+    <g marker-start="url(#dished-head-arrow)" marker-end="url(#dished-head-arrow)">
+      <path d="M57 226H327" />
+      <path d="M356 93V139" />
+      <path d="M356 141V184" />
+      <path d="M395 93V184" />
+    </g>
+    <g marker-end="url(#dished-head-arrow)">
+      <path d="M34 201H55" />
+      <path d="M88 201H67" />
+      <path d="M166.75 185L154 95.65" />
+      <path d="M290.8 140L312.6 124.93" />
+    </g>
+    <path d="M287.8 140H293.8M290.8 137V143" />
+  </g>
+  <g fill="currentColor" font-size="14" font-weight="600">
+    <text x="192" y="241" text-anchor="middle">Dₐ</text>
+    <text x="38" y="193">s</text>
+    <text x="142" y="150">r₁</text>
+    <text x="279" y="157">r₂</text>
+    <text x="364" y="120">h₂</text>
+    <text x="364" y="167">h₁</text>
+    <text x="403" y="142">h₃</text>
+  </g>
+</svg>

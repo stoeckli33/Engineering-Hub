@@ -1,0 +1,9 @@
+.dished-head-drawing svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  max-block-size: 18rem;
+  color: var(--color-text);
+}
+
+.dished-head-drawing figcaption { margin-block-start: var(--space-2); }

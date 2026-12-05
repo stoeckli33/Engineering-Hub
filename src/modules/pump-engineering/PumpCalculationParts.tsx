@@ -20,11 +20,16 @@ export type PumpSources = Partial<Record<Exclude<PointSource, 'manual'>, PumpPoi
 
 export const sourceLabels = { soll: 'Soll-Betriebspunkt', ist: 'Ist-Betriebspunkt', bep: 'BEP', manual: 'Manuelle Eingabe' } as const;
 
-export function PointSourceField({ value, sources, onChange }: { value: PointSource; sources: PumpSources; onChange: (value: PointSource) => void }) {
+export function PointSourceField({ value, sources, hasProjectFlow, onChange }: {
+  value: PointSource; sources: PumpSources; hasProjectFlow?: boolean; onChange: (value: PointSource) => void;
+}) {
   return <SelectField label="Datenquelle" value={value} onChange={(event) => onChange(event.currentTarget.value as PointSource)}>
-    {(Object.keys(sourceLabels) as PointSource[]).map((key) => <option key={key} value={key} disabled={key !== 'manual' && !sources[key]}>
-      {sourceLabels[key]}{key !== 'manual' && !sources[key] ? ' · offen' : ''}
-    </option>)}
+    {(Object.keys(sourceLabels) as PointSource[]).map((key) => {
+      const available = key === 'manual' || sources[key] || (key === 'soll' && hasProjectFlow);
+      return <option key={key} value={key} disabled={!available && key !== value}>
+        {sourceLabels[key]}{available ? '' : ' · offen'}
+      </option>;
+    })}
   </SelectField>;
 }
 

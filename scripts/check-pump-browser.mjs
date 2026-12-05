@@ -80,7 +80,11 @@ try {
   });
   await send('Runtime.enable');
   await send('Page.enable');
-  await send('Page.navigate', { url: root + route });
+  await send('Page.navigate', { url: root + '/pumpentechnik' });
+  await poll(() => run("document.querySelector('main h1')?.textContent === 'Fluidmechanik'"));
+  assert.equal(await run("document.querySelectorAll('main .overview-card').length"), 2);
+  assert.equal(await run("document.querySelector('main').textContent.includes('Karten zum Verschieben gedrückt halten')"), false);
+  await run("document.querySelector('main a[href=\"#" + route + "\"]').click()");
   await poll(() => run("Boolean(document.querySelector('#pump-betriebspunkt'))"));
   await run(`(() => {
     const scope = (selector) => selector ? document.querySelector(selector) : document;
@@ -110,7 +114,13 @@ try {
   const click = async (name, at) => { await run('qa.button(' + JSON.stringify(name) + ',' + JSON.stringify(at ?? '') + ').click()'); await commit(); };
   const open = async (selector) => { await run('document.querySelector(' + JSON.stringify(selector) + ').open = true'); await commit(); };
   const state = (selector) => run('document.querySelector(' + JSON.stringify(selector + ' .calculation-status') + ').dataset.state');
+  const options = (selector) => open(selector + ' .calculation-inputs details.pump-disclosure');
+  const fieldVisible = (name, selector) => run('!qa.control(' + JSON.stringify(name) + ',' + JSON.stringify(selector) + ').closest("details:not([open])")');
 
+  assert.equal(await run("document.querySelector('.pump-goal-sketch').getAttribute('aria-label')"), 'Erforderliche Förderhöhe Hₐ');
+  await edit('Gesuchte Grösse', 'loss', 'main');
+  assert.equal(await run("document.querySelector('.pump-goal-sketch').getAttribute('aria-label')"), 'Druckverlust Δpᵥ');
+  await edit('Gesuchte Grösse', 'head', 'main');
   assert.equal(await run("document.querySelector('#pump-betriebspunkt').open"), false);
   assert.equal(await run("document.querySelectorAll('[data-visual=performance] svg circle[data-series=soll]').length"), 1);
   assert.equal(await run("document.querySelectorAll('.calculation-trace [data-cancelled=true]').length > 0"), true);
@@ -147,6 +157,8 @@ try {
   console.log('Kennlinienimport, drei Betriebspunktmarkierungen und Sichtbarkeit geprüft.');
 
   await open('#pump-energie');
+  assert.equal(await fieldVisible('Dichte ρ', '#pump-energie'), false);
+  await options('#pump-energie');
   await edit('Datenquelle', 'ist', '#pump-energie');
   assert.equal(await state('#pump-energie'), 'valid');
   assert.equal(await run("Boolean(document.querySelector('#pump-energie [data-visual=powerBalance]'))"), true);
@@ -169,7 +181,7 @@ try {
   assert.equal(await state('#pump-betriebspunkt'), 'valid');
   console.log('Datenübernahme, Dezimalkomma, Leistungsbilanz und lokales Zurücksetzen geprüft.');
 
-  await click('50 m gerades Rohr bearbeiten', 'main');
+  await click('Abschnitt 1 bearbeiten', '[data-visual=pipeOrder]');
   await edit('Anlagenseite', 'suction', 'main');
   await edit('Bauteil aus dem Katalog', 'elbow-90', 'main');
   await click('Einbau hinzufügen', 'main');
@@ -178,15 +190,23 @@ try {
   assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment li').length"), 0);
   await click('Rohrabschnitt hinzufügen', 'main');
   assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment').length"), 2);
+  assert.equal(await run("document.querySelectorAll('[data-schematic-pipe]').length"), 2);
   assert.equal(await state('main .tool-section[aria-labelledby$="-results"]'), 'pending');
   await click('Abschnitt entfernen', 'main');
   assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment').length"), 1);
+  assert.equal(await run("document.querySelectorAll('[data-schematic-pipe]').length"), 1);
+  await edit('Anlagenart', 'open-path', 'main');
+  await edit('Geodätische Höhe zₐ', '0', 'main');
+  await run("[...document.querySelectorAll('main summary')].find((element) => element.textContent.startsWith('Pumpenaufstellung')).parentElement.open = true");
+  await edit('Höhe der Saugflanschmitte zₛ', '1', 'main');
   await open('#pump-npsh');
-  await edit('Geodätische Eintrittshöhe zₑ', '0', '#pump-npsh');
-  await edit('Höhe Saugflanschmitte zₛ', '1', '#pump-npsh');
+  assert.equal(await fieldVisible('Geodätische Eintrittshöhe zₑ', '#pump-npsh'), false);
+  assert.equal(await fieldVisible('Höhe Saugflanschmitte zₛ', '#pump-npsh'), false);
+  assert.equal(await fieldVisible('Dichte ρ', '#pump-npsh'), false);
   assert.equal(await state('#pump-npsh'), 'valid');
   assert.equal(await run("Boolean(document.querySelector('[data-visual=npshCurve] g[data-series=head] path'))"), true);
   assert.equal(await run("Boolean(document.querySelector('[data-visual=npshCurve] g[data-series=pump] path'))"), true);
+  await options('#pump-npsh');
   await edit('Volumenstrom Q', '71', '#pump-npsh');
   await edit('Datenquelle', 'ist', '#pump-npsh');
   assert.notEqual(await execute('control', 'Volumenstrom Q', '#pump-npsh'), '71.00');

@@ -9,8 +9,9 @@ const category = 'pump-engineering';
 
 export const pumpEngineering: CategoryEntry = {
   kind: 'category', id: category, category: 'pumps', path: pumpEngineeringPath,
-  title: 'Pump Engineering', icon: '∿',
-  description: 'Hydraulische Anlagen, Rohrleitungen und Pumpen als gemeinsames Projekt untersuchen.',
+  title: 'Fluidmechanik', icon: '∿',
+  description: 'Projektübersicht · Anlagenberechnung',
+  synonyms: ['Pump Engineering', 'Pumpentechnik'],
   children: [
     {
       kind: 'tool', id: 'pump-project', category, title: 'Projektübersicht',
@@ -19,7 +20,7 @@ export const pumpEngineering: CategoryEntry = {
     },
     {
       kind: 'tool', id: 'pump-system', category, title: 'Anlagenberechnung', icon: '∑',
-      description: 'Förderhöhe, Druckverluste und Betriebspunkt aus den Projektdaten bestimmen.',
+      description: 'Förderhöhe · Druckverlust · Betriebspunkt',
       path: systemCalculationPath, status: 'available', module: SystemPage,
       searchTerms: pumpTopics.map(({ label }) => label),
       redirects: pumpTopics.map(({ id }) => ({ from: `${pumpEngineeringPath}/${id}`, search: `?abschnitt=${id}` })),

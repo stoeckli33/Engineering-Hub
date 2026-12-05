@@ -4,6 +4,27 @@
   min-inline-size: 0;
 }
 
+.pump-compact-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.pump-goal-sketch { justify-self: start; max-inline-size: 18rem; }
+.technical-svg.installation-svg { max-block-size: 9rem; }
+
+.data-table .pump-curve-entry :is(th, td) { padding: var(--space-1); }
+.pump-curve-entry td .field-control { min-block-size: 2.25rem; padding: var(--space-1); }
+.pump-curve-entry td .button { min-block-size: 2.25rem; min-inline-size: 2.25rem; padding: var(--space-1); }
+.pump-curve-entry .data-cell-label { font-size: 0.75rem; }
+
+@container (max-width: 41rem) {
+  .data-table .pump-curve-entry tbody tr {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.1rem), 1fr));
+  }
+}
+
 .technical-visual {
   min-inline-size: 0;
   border-block: 1px solid var(--color-border);
@@ -72,21 +93,13 @@
   align-items: end;
 }
 
-.pump-quantity-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: repeat(4, auto);
-  column-gap: var(--space-2);
-  min-inline-size: 0;
-}
-
 /* Share the rows for labels, controls and their feedback, including unit selectors. */
-:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) {
+:is(.pump-stack .input-section, .pump-form-row, .quantity-controls) {
   row-gap: var(--space-1);
 }
 
-:is(.pump-stack .input-section, .pump-form-row) > :is(.input-field, .select-field, .pump-quantity-controls, .pump-form-action),
-.pump-quantity-controls > :is(.input-field, .select-field) {
+:is(.pump-stack .input-section, .pump-form-row) > :is(.input-field, .select-field, .quantity-controls, .pump-form-action),
+.quantity-controls > :is(.input-field, .select-field) {
   grid-row: span 4;
   grid-template-rows: subgrid;
   align-content: stretch;
@@ -98,12 +111,12 @@
   display: grid;
 }
 
-:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-label {
+:is(.pump-stack .input-section, .pump-form-row, .quantity-controls) :is(.input-field, .select-field) > .field-label {
   grid-row: 1;
   overflow-wrap: anywhere;
 }
 
-:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-control,
+:is(.pump-stack .input-section, .pump-form-row, .quantity-controls) :is(.input-field, .select-field) > .field-control,
 .pump-form-action > .button {
   grid-row: 2;
 }
@@ -112,11 +125,11 @@
   align-self: center;
 }
 
-:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-description {
+:is(.pump-stack .input-section, .pump-form-row, .quantity-controls) :is(.input-field, .select-field) > .field-description {
   grid-row: 3;
 }
 
-:is(.pump-stack .input-section, .pump-form-row, .pump-quantity-controls) :is(.input-field, .select-field) > .field-error {
+:is(.pump-stack .input-section, .pump-form-row, .quantity-controls) :is(.input-field, .select-field) > .field-error {
   grid-row: 4;
 }
 

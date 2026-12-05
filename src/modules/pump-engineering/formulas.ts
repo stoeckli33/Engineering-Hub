@@ -134,10 +134,12 @@ export const hydraulicFormulas: FormulaGroup[] = [
   { id: 'power-loss', title: 'Verlustleistung der Pumpe', expressions: [eq(sub('P', 'V'), row(sub('P', 'W'), o('−'), sub('P', 'hyd')))],
     variables: [['P_V', 'Leistungsverluste innerhalb der Pumpe', 'W']],
     explanation: 'Differenz zwischen zugeführter Wellenleistung und Nutzleistung.' },
-  { id: 'viscosity', title: 'Viskosität und Feststoffanteile', expressions: [eq(i('ν'), fraction(i('μ'), i('ρ'))),
+  { id: 'viscosity', title: 'Kinematische Viskosität', expressions: [eq(i('ν'), fraction(i('μ'), i('ρ')))],
+    variables: [viscosity, ['μ', 'Dynamische Viskosität', 'Pa·s'], rho] },
+  { id: 'solids', title: 'Mischungsdichte und Feststoffanteil', expressions: [
     [eq(sub('ρ', 'mix'), row(o('('), n(1), o('−'), i('φ'), o(')'), sub('ρ', 'F'))), row(o('+'), i('φ'), sub('ρ', 'S'))],
     eq(sub('w', 'S'), fraction(row(i('φ'), sub('ρ', 'S')), sub('ρ', 'mix')))], variables: [
-    viscosity, ['μ', 'Dynamische Viskosität', 'Pa·s'], rho, ['φ', 'Feststoffanteil am Volumen', '–'], ['ρF', 'Dichte der Flüssigkeit', 'kg/m³'],
+    ['φ', 'Feststoffanteil am Volumen', '–'], ['ρF', 'Dichte der Flüssigkeit', 'kg/m³'],
     ['ρS', 'Dichte des Feststoffs', 'kg/m³'], ['ρmix', 'Mischungsdichte bei additiven Volumen', 'kg/m³'], ['wS', 'Feststoffanteil an der Masse', '–']] },
   { id: 'surge', title: 'Druckstoss nach Joukowsky', expressions: [eq(i('Δp'), row(i('ρ'), i('a'), i('Δv'))),
     eq(sub('t', 'ref'), fraction(row(n(2), i('L')), i('a'))), row(sub('t', 'S'), o('≤'), sub('t', 'ref'))], variables: [

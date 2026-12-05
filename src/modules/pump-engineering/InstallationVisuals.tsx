@@ -9,6 +9,27 @@ import { finite } from './specialHydraulics';
 import { TechnicalLabels, TechnicalVisual } from './TechnicalVisual';
 import { formatNumber as fmt } from './units';
 
+export function CalculationTargetSketch({ target }: Pick<HydraulicProject, 'target'>) {
+  const head = target === 'head';
+  const label = head ? 'Erforderliche Förderhöhe Hₐ' : target === 'loss' ? 'Druckverlust Δpᵥ'
+    : target === 'inlet-pressure' ? 'Statischer Eintrittsdruck pₑ' : 'Statischer Austrittsdruck pₐ';
+  return <svg className="technical-svg pump-goal-sketch" viewBox="0 0 270 90" role="img" aria-label={label}>
+    {head ? <>
+      <path d="M28 65h68m34 0h60V28h43" />
+      <PumpSymbol x={113} y={65} /><FlowArrow x={40} y={65} />
+      <path className="tech-flow" d="M240 65V28m-4 5 4-5 4 5m-8 27 4 5 4-5" />
+      <text x="215" y="53">Hₐ</text>
+    </> : <>
+      <path d="M29 54h211m-169 0V33m131 21V33" />
+      <g transform="translate(113 37) scale(1.8)"><FittingShape kind="gate" /></g>
+      <FlowArrow x={37} y={67} /><FlowArrow x={209} y={67} />
+      <text x="60" y="29">{target === 'inlet-pressure' ? 'pₑ ?' : 'pₑ'}</text>
+      <text x="190" y="29">{target === 'outlet-pressure' ? 'pₐ ?' : 'pₐ'}</text>
+      {target === 'loss' && <text x="118" y="23">Δpᵥ</text>}
+    </>}
+  </svg>;
+}
+
 function BoundaryShape({ boundary, x, y, outlet }: { boundary: Boundary; x: number; y: number; outlet?: boolean }) {
   if (boundary.kind.endsWith('tank')) return <TankSymbol x={x} y={y} closed={boundary.kind === 'closed-tank'} right={outlet} />;
   if (boundary.kind === 'free-jet') return <FlowArrow x={x - 28} y={y} />;
@@ -25,6 +46,17 @@ export function InstallationVisual({ project, result }: { project: HydraulicProj
   const heights = [inletHeight, project.pumpElevation, outletHeight];
   const [e, s, a] = relativeHeights(heights, 39, 103);
   const knownPath = heights.every(finite);
+  const pipeMarkers = [true, false].flatMap((suction) => {
+    const layout = loop ? (suction ? [121, s, 258, s] : [292, s, 430, s])
+      : suction ? [82, e + (project.inlet.kind.endsWith('tank') ? 12 : 0), 258, s]
+        : [292, s, 468, a + (project.outlet.kind.endsWith('tank') ? 12 : 0)];
+    const [x1, y1, x2, y2] = layout;
+    const sections = project.pipes.filter((pipe) => (pipe.side === 'suction') === suction);
+    return sections.map((pipe, index) => {
+      const fraction = (index + 1) / (sections.length + 1);
+      return { pipe, x: x1 + (x2 - x1) * fraction, y: y1 + (y2 - y1) * fraction, numbered: sections.length <= 6 };
+    });
+  });
   const losses = result ? headContributions(project, result) : [];
   const side = (series: string) => losses.length && result?.modelledLossHead !== undefined && project.resistance.mode === 'sections'
     ? losses.filter((item) => item.series === series).reduce((sum, item) => sum + item.value, 0) : undefined;
@@ -56,11 +88,16 @@ export function InstallationVisual({ project, result }: { project: HydraulicProj
         <FlowArrow x={117} y={148} /><FlowArrow x={403} y={148} />
       </>}
       {loop && <FlowArrow x={340} y={148} />}
+      {pipeMarkers.map(({ pipe, x, y, numbered }) => <g key={pipe.id} data-schematic-pipe={pipe.id} transform={`translate(${x} ${y})`}>
+        <title>{pipe.name}</title>
+        <path className={pipe.enabled ? 'tech-flow' : 'tech-unknown'} d="M-2-4v8m4-8v8" />
+        {numbered && <text x="0" y="-9" textAnchor="middle">{project.pipes.indexOf(pipe) + 1}</text>}
+      </g>)}
       <text x="48" y="158" textAnchor="middle">{loop ? 'Kreislauf' : 'Eintritt'}</text>
       <text x="275" y="158" textAnchor="middle">Pumpe</text>
       {!loop && <text x="502" y="158" textAnchor="middle">Austritt</text>}
     </svg>
-    <p className="field-description">Schematisch. Die Symbolhöhen folgen den bekannten Höhenangaben. Gestrichelte Verbindungen zeigen die Reihenfolge bei offenen Höhenangaben.</p>
+    <p className="field-description">Markierungen folgen der Rohrreihenfolge. Gestrichelte Verbindungen markieren fehlende Höhenangaben.</p>
     <details className="technical-options"><summary>Beschriftungen</summary>
       <div className="pump-actions" aria-label="Beschriftungen des Anlagenschemas">
         {labels.map(([label]) => <label key={label}><input type="checkbox" checked={!hidden.includes(label)}

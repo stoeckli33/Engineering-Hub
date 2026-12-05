@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { Button } from '../../components/Button';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { CalculationStep } from '../../components/CalculationStep';
 import { InputField, SelectField } from '../../components/FormFields';
 import { FlowArrow, PumpSymbol, TankSymbol } from './HydraulicSymbols';
 import { HydraulicPlot, type PlotBand, type PlotSeries } from './HydraulicPlot';
-import { suctionLossAt } from './hydraulics';
+import { circularArea, suctionLossAt, type SystemResult } from './hydraulics';
 import { relativeHeights } from './hydraulicVisualData';
 import type { HydraulicProject, PressureReference } from './model';
 import { calculateNpsh, type NpshInput } from './npshCalculation';
@@ -89,10 +90,10 @@ function NpshDiagram({ samples, selectedFlow, available, required, margin, manua
   </TechnicalVisual>;
 }
 
-export function NpshPanel({ project, sources, curve, range }: {
-  project: HydraulicProject; sources: PumpSources; curve?: PumpCurveData; range: readonly [number, number];
+export function NpshPanel({ project, sources, curve, range, plantResult }: {
+  project: HydraulicProject; sources: PumpSources; curve?: PumpCurveData; range: readonly [number, number]; plantResult?: SystemResult;
 }) {
-  const [source, setSource] = useState<PointSource>(sources.soll ? 'soll' : 'manual');
+  const [source, setSource] = useState<PointSource>('soll');
   const [method, setMethod] = useState<NpshInput['method']>('inlet');
   const [adopt, setAdopt] = useState(true);
   const [modelLoss, setModelLoss] = useState(true);
@@ -103,22 +104,28 @@ export function NpshPanel({ project, sources, curve, range }: {
   const inlet = adopt ? (project.layout === 'open-path' ? project.inlet : project.loopReference ? project.loopBoundary : undefined) : undefined;
   const chosen = source === 'manual' ? undefined : sources[source];
   const fromInlet = method === 'inlet';
-  const kind = inletKind ?? (inlet?.kind === 'closed-tank' ? 'closed-tank' : inlet?.kind === 'pipe-section' || inlet?.kind === 'free-jet' ? 'pipe-section' : 'open-tank');
+  const kind = inletKind ?? (inlet?.kind === 'closed-tank' ? 'closed-tank' : inlet?.kind === 'open-tank' ? 'open-tank' : 'pipe-section');
   const projectInlet = inlet?.kind === kind ? inlet : undefined;
   const reference = basis ?? (fromInlet && kind !== 'open-tank' ? projectInlet?.pressureReference ?? 'absolute' : 'absolute');
   const effectiveReference = fromInlet && kind === 'open-tank' ? 'absolute' : reference;
-  const flow = edits.value('flow', chosen?.flow);
+  const projectFlow = chosen?.flow ?? (source === 'soll' ? project.flow : undefined);
+  const flow = edits.value('flow', projectFlow);
   const density = edits.value('density', adopt ? project.fluid.density : undefined);
   const atmosphere = edits.value('atmosphere', adopt ? project.fluid.atmosphericPressure : undefined);
   const suctionFluid = { ...project.fluid, density };
   const automaticLoss = fromInlet && modelLoss && finite(flow) ? suctionLossAt(project, flow, suctionFluid) : undefined;
-  const area = edits.value('area', projectInlet?.area);
+  const firstDiameter = project.pipes.find((pipe) => pipe.enabled && pipe.side === 'suction')?.diameter;
+  const boreArea = adopt && kind === 'pipe-section' && finite(firstDiameter) && firstDiameter > 0 ? circularArea(firstDiameter) : undefined;
+  const referenceArea = projectInlet?.area ?? boreArea;
+  const area = edits.value('area', referenceArea);
   const velocityAt = (q?: number) => kind !== 'pipe-section' ? 0 : finite(area) && area > 0 && finite(q) ? q / area : undefined;
   const pressureKey: Field = (fromInlet ? 'inletPressure-' : 'flangePressure-') + effectiveReference as Field;
   const velocityKey = fromInlet ? 'inletVelocity' : 'flangeVelocity';
-  // A solved inlet pressure belongs to the old point, not to an independent suction calculation.
-  const suppliedPressure = project.target === 'inlet-pressure' && project.layout === 'open-path' ? undefined : projectInlet?.pressure;
-  const pressureFallback = fromInlet && effectiveReference === projectInlet?.pressureReference ? suppliedPressure
+  const solvesPressure = project.target === 'inlet-pressure' && project.layout === 'open-path';
+  const solvedPressure = solvesPressure && projectInlet && flow === plantResult?.flow ? plantResult?.inlet?.absolutePressure : undefined;
+  const suppliedPressure = solvesPressure ? solvedPressure : projectInlet?.pressure;
+  const suppliedReference = solvesPressure ? 'absolute' : projectInlet?.pressureReference;
+  const pressureFallback = fromInlet && effectiveReference === suppliedReference ? suppliedPressure
     : fromInlet && finite(suppliedPressure) && finite(atmosphere) ? suppliedPressure + (effectiveReference === 'absolute' ? atmosphere : -atmosphere)
       : undefined;
   const modelEnabled = project.resistance.mode === 'sections' && project.resistance.suctionPercent === undefined;
@@ -140,7 +147,9 @@ export function NpshPanel({ project, sources, curve, range }: {
   const localVelocity = fromInlet && (kind !== 'pipe-section' || (finite(area) && area > 0));
   const hasFixedSuctionLoss = project.pipes.some((pipe) => pipe.enabled && pipe.side === 'suction' && pipe.fittings.some((element) =>
     element.enabled && (element.method === 'pressure' || element.method === 'head') && element.value !== 0));
-  const canSample = fromInlet && localVelocity && !edits.hasOverride('inletVelocity') && modelLoss && modelEnabled && !hasFixedSuctionLoss;
+  const pressureKnownAcrossFlows = solvedPressure === undefined || edits.hasOverride(pressureKey);
+  const canSample = fromInlet && pressureKnownAcrossFlows && localVelocity && !edits.hasOverride('inletVelocity')
+    && modelLoss && modelEnabled && !hasFixedSuctionLoss;
   // The selected point can lie outside the default plotting window without extending any manufacturer series.
   const plotRange = [finite(flow) && flow >= 0 ? Math.min(range[0], flow) : range[0], finite(flow) ? Math.max(range[1], flow) : range[1]] as const;
   const samples = useMemo(() => {
@@ -151,12 +160,29 @@ export function NpshPanel({ project, sources, curve, range }: {
   }, [project, curve, canSample, density, fields.pressure, fields.atmosphere, fields.vapour, fields.flangeHeight, fields.inletHeight, fields.pressureReference, area, kind, plotRange[0], plotRange[1]]);
 
   const field = (key: Field, label: string, fieldUnits: readonly Unit[], fallback?: number, from = 'Projekt') =>
-    <QuantityField label={label} value={edits.value(key, fallback)} units={fieldUnits} onValue={(value) => edits.set(key, value)}
+    <QuantityField key={key} label={label} value={edits.value(key, fallback)} units={fieldUnits} onValue={(value) => edits.set(key, value)}
       description={edits.description(key, fallback, from)} />;
+  const parameter = (key: Field, label: string, fieldUnits: readonly Unit[], fallback?: number, from?: string) =>
+    ({ missing: !finite(fallback), control: field(key, label, fieldUnits, fallback, from) });
+  const parameters = [
+    parameter('flow', 'Volumenstrom Q', units.flow, projectFlow, sourceLabels[source]),
+    parameter('density', 'Dichte ρ', units.density, adopt ? project.fluid.density : undefined),
+    parameter('vapour', 'Absoluter Dampfdruck p_d', pressureUnits('absolute'), adopt ? project.fluid.vaporPressure : undefined),
+    ...((reference === 'gauge' || (fromInlet && kind === 'open-tank'))
+      ? [parameter('atmosphere', 'Absoluter Atmosphärendruck', pressureUnits('absolute'), adopt ? project.fluid.atmosphericPressure : undefined)] : []),
+    ...((!fromInlet || kind !== 'open-tank')
+      ? [parameter(pressureKey, fromInlet ? 'Statischer Eintrittsdruck pₑ' : 'Statischer Saugflanschdruck pₛ', pressureUnits(effectiveReference), pressureFallback)] : []),
+    parameter(velocityKey, fromInlet ? 'Eintrittsgeschwindigkeit vₑ' : 'Geschwindigkeit am Saugflansch vₛ',
+      units.velocity, fromInlet ? velocityAt(flow) : undefined, kind === 'pipe-section' ? 'Volumenstrom und Bezugsfläche' : 'Eintrittsmodell'),
+    ...(fromInlet ? [
+      parameter('inletHeight', 'Geodätische Eintrittshöhe zₑ', units.length, inlet?.elevation),
+      parameter('flangeHeight', 'Höhe Saugflanschmitte zₛ', units.length, adopt ? project.pumpElevation : undefined),
+    ] : []),
+  ];
 
   function reset() {
     edits.reset();
-    setSource(sources.soll ? 'soll' : 'manual');
+    setSource('soll');
     setMethod('inlet');
     setAdopt(true);
     setModelLoss(true);
@@ -167,43 +193,45 @@ export function NpshPanel({ project, sources, curve, range }: {
 
   const npsh3 = edits.value('npsh3');
   const margin3 = values && finite(npsh3) && npsh3 >= 0 ? values.available - npsh3 : undefined;
-  return <CalculationTemplate onReset={reset} visual={<SuctionSketch input={fields} kind={kind} flow={flow} result={result} />}
+  return <CalculationTemplate resultsBelowInputs visual={<SuctionSketch input={fields} kind={kind} flow={flow} result={result} />}
     inputs={<div className="pump-stack">
+      <p className="field-description">{source === 'manual' ? 'Volumenstrom manuell vorgeben.' : sourceLabels[source] + ' · vorhandene Werte werden übernommen.'}
+        {fromInlet && kind === 'pipe-section' && referenceArea === boreArea && finite(boreArea) ? ' Für vₑ gilt der Querschnitt des ersten Saugrohrs.' : ''}</p>
+      {parameters.filter(({ missing }) => missing).map(({ control }) => control)}
+      {fromInlet && (modelLoss && modelEnabled
+        ? automaticLoss === undefined && <p className="field-description">Für den Saugverlust fehlen gültige Saugabschnitte oder ein Volumenstrom.</p>
+        : field('loss', 'Verlusthöhe bis zum Saugflansch', units.length))}
+      <details className="pump-disclosure"><summary>Berechnungsoptionen und übernommene Werte</summary>
+        <div className="pump-stack">
       <SelectField label="NPSH-Berechnungsbezug" value={method} onChange={(event) => { setMethod(event.currentTarget.value as NpshInput['method']); setBasis(undefined); }}>
         <option value="inlet">Vom Eintritt bis zum Saugflansch</option><option value="flange">Direkt am Saugflansch</option>
       </SelectField>
-      <PointSourceField value={source} sources={sources} onChange={(next) => {
+      <PointSourceField value={source} sources={sources} hasProjectFlow={finite(project.flow)} onChange={(next) => {
         setSource(next);
         if (readManufacturer) edits.clear('flow', 'required');
         else edits.clear('flow');
       }} />
       <InputField type="checkbox" label="Anlagenwerte für Stoff- und Bezugsdaten übernehmen" checked={adopt} onChange={(event) => setAdopt(event.currentTarget.checked)} />
-      {field('flow', 'Volumenstrom Q', units.flow, chosen?.flow, sourceLabels[source])}
-      {field('density', 'Dichte ρ', units.density, adopt ? project.fluid.density : undefined)}
-      {field('vapour', 'Absoluter Dampfdruck p_d', pressureUnits('absolute'), adopt ? project.fluid.vaporPressure : undefined)}
       {fromInlet && <SelectField label="Eintrittsart" value={kind} onChange={(event) => setInletKind(event.currentTarget.value as InletKind)}>
         <option value="open-tank">Offener Behälter</option><option value="closed-tank">Geschlossener Behälter</option><option value="pipe-section">Rohrquerschnitt</option>
       </SelectField>}
       {(!fromInlet || kind !== 'open-tank') && <SelectField label="Druckbezug" value={reference} onChange={(event) => setBasis(event.currentTarget.value as PressureReference)}>
         <option value="absolute">Absolutdruck</option><option value="gauge">Relativdruck</option>
       </SelectField>}
-      {(reference === 'gauge' || (fromInlet && kind === 'open-tank')) && field('atmosphere', 'Absoluter Atmosphärendruck', pressureUnits('absolute'), adopt ? project.fluid.atmosphericPressure : undefined)}
-      {(!fromInlet || kind !== 'open-tank') && field(pressureKey, fromInlet ? 'Statischer Eintrittsdruck pₑ' : 'Statischer Saugflanschdruck pₛ', pressureUnits(effectiveReference), pressureFallback)}
-      {fromInlet && kind === 'pipe-section' && field('area', 'Eintrittsquerschnitt Aₑ (optional)', units.area, projectInlet?.area)}
-      {field(velocityKey, fromInlet ? 'Eintrittsgeschwindigkeit vₑ' : 'Geschwindigkeit am Saugflansch vₛ', units.velocity, fromInlet ? velocityAt(flow) : undefined, kind === 'pipe-section' ? 'Volumenstrom und Bezugsfläche' : 'Eintrittsmodell')}
+      {fromInlet && kind === 'pipe-section' && field('area', 'Eintrittsquerschnitt Aₑ (optional)', units.area, referenceArea)}
+      {parameters.filter(({ missing }) => !missing).map(({ control }) => control)}
       {fromInlet && <>
-        {field('inletHeight', 'Geodätische Eintrittshöhe zₑ', units.length, inlet?.elevation)}
-        {field('flangeHeight', 'Höhe Saugflanschmitte zₛ', units.length, adopt ? project.pumpElevation : undefined)}
         <InputField type="checkbox" label="Saugverluste für den gewählten Volumenstrom aus den Saugabschnitten ermitteln" checked={modelLoss && modelEnabled} disabled={!modelEnabled} onChange={(event) => setModelLoss(event.currentTarget.checked)} />
-        {modelLoss && modelEnabled ? <p className="field-description">{automaticLoss === undefined ? 'Für die modellierten Saugverluste fehlen gültige Eingaben.'
-          : 'Neu berechnete Saugverluste · ' + fmt(automaticLoss) + ' m'}</p> : field('loss', 'Verlusthöhe bis zum Saugflansch', units.length)}
         {!modelEnabled && <p className="field-description">Das gewählte Widerstandsmodell weist keine einzeln berechneten Saugverluste aus. Gib den Saugverlust für diesen Punkt manuell ein.</p>}
       </>}
       {requiredCurve.length > 0 && <InputField type="checkbox" label="NPSH erforderlich aus der Pumpenkennlinie übernehmen" checked={readManufacturer} onChange={(event) => setReadManufacturer(event.currentTarget.checked)} />}
-      {field('required', 'NPSH erforderlich (optional)', units.length, manufacturerValue, 'der Pumpenkennlinie bei diesem Volumenstrom')}
+      {field('required', 'NPSH erforderlich (optional)', units.length, manufacturerValue, 'der Pumpenkennlinie')}
       <details className="pump-disclosure"><summary>NPSH₃ · 3 % Förderhöhenabfall</summary>
         <CalculationTemplate inputs={<><p className="field-description">Kennlinienwert der Pumpe bei 3 % Förderhöhenabfall der ersten Stufe durch Kavitation.</p>
           {field('npsh3', 'NPSH₃ laut Hersteller', units.length)}</>} />
+      </details>
+      <div><Button variant="secondary" onClick={reset}>Zurücksetzen</Button></div>
+        </div>
       </details>
     </div>}
     formulas={<PumpFormulas ids={[fromInlet ? 'npsh-inlet' : 'npsh-flange', 'npsh-comparison', ...(fromInlet ? ['npsh-height'] : [])]} />}

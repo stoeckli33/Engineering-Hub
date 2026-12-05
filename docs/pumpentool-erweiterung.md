@@ -1,6 +1,6 @@
 # Erweiterung des Pumpentools
 
-In der Navigation öffnet **Pumpentechnik → Pump Engineering → Anlagenberechnung** den Projektworkflow. Die optionale **Pumpenkennlinie** steht direkt unter den Eingaben. **Weitere Berechnungen** enthält die Geschwindigkeitsdreiecke, die Leistungsberechnung und die beiden NPSH-Bezüge. Jeder dieser Rechner kann vorhandene Projektdaten übernehmen und hat einen eigenen Reset. [Anlagenberechnung](../src/modules/pump-engineering/SystemPage.tsx)
+**Verfahrenstechnik** öffnet direkt die Übersicht **Fluidmechanik** mit Projektübersicht und Anlagenberechnung. Die optionale **Pumpenkennlinie** steht direkt unter den Eingaben. **Weitere Berechnungen** enthält die Geschwindigkeitsdreiecke, die Leistungsberechnung und die beiden NPSH-Bezüge. Leistung und NPSH übernehmen verfügbare Projektwerte. Alternative Quellen und manuelle Änderungen stehen unter **Berechnungsoptionen und übernommene Werte**. [Anlagenberechnung](../src/modules/pump-engineering/SystemPage.tsx)
 
 ## Berechnungen und Daten
 

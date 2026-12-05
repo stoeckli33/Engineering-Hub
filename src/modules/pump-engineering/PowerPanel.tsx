@@ -20,11 +20,14 @@ const kW = (value?: number) => value === undefined ? undefined : value / 1000;
 
 export function PowerPanel({ project, sources }: { project: HydraulicProject; sources: PumpSources }) {
   const [target, setTarget] = useState<PowerTarget>('hydraulic');
-  const [source, setSource] = useState<PointSource>(sources.soll ? 'soll' : 'manual');
+  const [source, setSource] = useState<PointSource>('soll');
   const [direct, setDirect] = useState(false);
   const edits = useOverrides<keyof PowerInput>();
   const point = source === 'manual' ? undefined : sources[source];
-  const fallback: PowerInput = { ...point, density: source === 'manual' ? undefined : project.fluid.density };
+  const fallback: PowerInput = {
+    ...point, flow: point?.flow ?? (source === 'soll' ? project.flow : undefined),
+    density: source === 'manual' ? undefined : project.fluid.density,
+  };
   const useDirect = target !== 'hydraulic' && direct;
   const flow = edits.value('flow', fallback.flow);
   const head = edits.value('head', fallback.head);
@@ -40,17 +43,28 @@ export function PowerPanel({ project, sources }: { project: HydraulicProject; so
   const calculation = solvePumpPower(target, input);
   const result = calculation.values;
   const field = (key: keyof PowerInput, label: string, fieldUnits: readonly Unit[]) =>
-    <QuantityField label={label} value={input[key]} units={fieldUnits} onValue={(value) => edits.set(key, value)}
+    <QuantityField key={key} label={label} value={input[key]} units={fieldUnits} onValue={(value) => edits.set(key, value)}
       description={edits.description(key, fallback[key], sourceLabels[source])} />;
+  const parameter = (key: keyof PowerInput, label: string, fieldUnits: readonly Unit[]) =>
+    ({ missing: fallback[key] === undefined, control: field(key, label, fieldUnits) });
+  const parameters = [
+    ...(useDirect ? [parameter('hydraulic', 'Hydraulische Leistung P_hyd', units.power)] : [
+      parameter('flow', 'Volumenstrom Q', units.flow),
+      parameter('head', 'Förderhöhe H', units.length),
+      parameter('density', 'Dichte ρ', units.density),
+    ]),
+    ...(efficiencyField ? [parameter('efficiency', 'Pumpenwirkungsgrad η_P', units.percent)] : []),
+    ...(shaftField ? [parameter('shaft', 'Pumpenwellenleistung P_W', units.power)] : []),
+  ];
 
   function reset() {
-    setSource(sources.soll ? 'soll' : 'manual');
+    setSource('soll');
     setTarget('hydraulic');
     setDirect(false);
     edits.reset();
   }
 
-  return <CalculationTemplate onReset={reset} visual={
+  return <CalculationTemplate onReset={reset} resultsBelowInputs visual={
     <TechnicalVisual id="powerPump">
       <svg className="technical-svg" viewBox="0 0 300 123" role="img" aria-label="Pumpe mit mechanischem Antrieb und Strömungsrichtung">
         <path d="M29 65h81M144 65h126M127 45V31m-24 0V9h48v22Zm14-11h20" />
@@ -66,18 +80,18 @@ export function PowerPanel({ project, sources }: { project: HydraulicProject; so
     <SelectField label="Gesuchte Leistungsgrösse" value={target} onChange={(event) => setTarget(event.currentTarget.value as PowerTarget)}>
       {(Object.keys(targets) as PowerTarget[]).map((key) => <option key={key} value={key}>{targets[key]}</option>)}
     </SelectField>
-    <PointSourceField sources={sources} value={source} onChange={(value) => { setSource(value); edits.reset(); }} />
+    {parameters.filter(({ missing }) => missing).map(({ control }) => control)}
+    {source !== 'manual' && <p className="field-description">{sourceLabels[source]} · vorhandene Werte werden übernommen.</p>}
+    <details className="pump-disclosure"><summary>Berechnungsoptionen und übernommene Werte</summary>
+      <div className="pump-stack">
+    <PointSourceField sources={sources} value={source} hasProjectFlow={project.flow !== undefined} onChange={(value) => { setSource(value); edits.reset(); }} />
     {target !== 'hydraulic' && <SelectField label="Eingabe der hydraulischen Leistung" value={direct ? 'direct' : 'energy'} onChange={(event) => setDirect(event.currentTarget.value === 'direct')}>
       <option value="energy">Aus Q, H und Dichte</option><option value="direct">Direkt in kW</option>
     </SelectField>}
-    {useDirect ? field('hydraulic', 'Hydraulische Leistung P_hyd', units.power) : <>
-      {field('flow', 'Volumenstrom Q', units.flow)}
-      {field('head', 'Förderhöhe H', units.length)}
-      {field('density', 'Dichte ρ', units.density)}
-    </>}
-    {efficiencyField && field('efficiency', 'Pumpenwirkungsgrad η_P', units.percent)}
-    {shaftField && field('shaft', 'Pumpenwellenleistung P_W', units.power)}
+    {parameters.filter(({ missing }) => !missing).map(({ control }) => control)}
     {target === 'shaft' && !shaftField && fallback.shaft !== undefined && <p className="field-description">Wellenleistung aus der Pumpenkennlinie am gewählten Betriebspunkt.</p>}
+      </div>
+    </details>
   </div>} formulas={<PumpFormulas ids={['power-hydraulic', 'power-shaft', 'power-efficiency', 'power-loss']} />}
     results={<PumpValues state={calculation.state} values={[
       ['Hydraulische Leistung', kW(result?.hydraulic), 'kW', target === 'hydraulic'],
