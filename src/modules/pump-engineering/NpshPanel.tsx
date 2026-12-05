@@ -201,7 +201,7 @@ export function NpshPanel({ project, sources, curve, range, plantResult }: {
       {fromInlet && (modelLoss && modelEnabled
         ? automaticLoss === undefined && <p className="field-description">Für den Saugverlust fehlen gültige Saugabschnitte oder ein Volumenstrom.</p>
         : field('loss', 'Verlusthöhe bis zum Saugflansch', units.length))}
-      <details className="pump-disclosure"><summary>Berechnungsoptionen und übernommene Werte</summary>
+      <details className="pump-disclosure"><summary>Ergänzungen und übernommene Werte</summary>
         <div className="pump-stack">
       <SelectField label="NPSH-Berechnungsbezug" value={method} onChange={(event) => { setMethod(event.currentTarget.value as NpshInput['method']); setBasis(undefined); }}>
         <option value="inlet">Vom Eintritt bis zum Saugflansch</option><option value="flange">Direkt am Saugflansch</option>

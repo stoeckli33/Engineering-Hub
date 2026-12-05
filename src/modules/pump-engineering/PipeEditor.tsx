@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
@@ -11,6 +11,7 @@ import { createPipe, newId, type HydraulicProject, type LossElement, type LossKi
 import { positionPipe } from './pipeOrder';
 import { PipeSketch } from './PipeSketch';
 import { PumpFormulas, PumpValues } from './PumpCalculationParts';
+import { PumpFieldRow } from './PumpFieldRow';
 import { createFitting, lossCatalog } from './referenceData';
 import { QuantityField } from './QuantityField';
 import { finite } from './specialHydraulics';
@@ -58,7 +59,7 @@ function FittingFields({ fitting, result, onChange }: FittingFieldsProps) {
   }
 
   const state = validation.has(field + '.') ? 'invalid' : result ? 'valid' : 'pending';
-  return <CalculationTemplate visual={<FittingVisual fitting={fitting} result={result} />}
+  return <CalculationTemplate resultsBelowInputs visual={<FittingVisual fitting={fitting} result={result} />}
     onReset={() => { const initial = createFitting(fitting.kind); onChange({ ...initial, id: fitting.id, enabled: fitting.enabled, name: fitting.name }); }}
     formulas={<PumpFormulas ids={['loss']} />} results={<PumpValues state={state} values={[
       ['Verlusthöhe des Einbaus', result?.lossHead, 'm', true], ['Druckverlust des Einbaus', result ? result.pressureLoss / 1000 : undefined, 'kPa'],
@@ -67,8 +68,7 @@ function FittingFields({ fitting, result, onChange }: FittingFieldsProps) {
     trace={result && <div className="pump-stack">{result.trace.map((step) => <TraceResult key={step.label} step={step} state={state} />)}</div>}
     inputs={
     <InputSection title={fitting.name || 'Verlustelement'}>
-      <InputField label="Bezeichnung des Verlustelements" value={fitting.name} onChange={(event) => onChange({ ...fitting, name: event.currentTarget.value })} />
-      <InputField label="Verlustelement aktiviert" type="checkbox" checked={fitting.enabled} onChange={(event) => onChange({ ...fitting, enabled: event.currentTarget.checked })} />
+      <PumpFieldRow fields={[`${field}.count`, `${field}.value`]}>
       <QuantityField label="Anzahl" field={`${field}.count`} value={fitting.count} onValue={(count) => onChange({ ...fitting, count })} />
       <SelectField
         label="Verlustansatz"
@@ -83,12 +83,20 @@ function FittingFields({ fitting, result, onChange }: FittingFieldsProps) {
         {Object.entries(methodLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </SelectField>
       <QuantityField key={fitting.method} label={methodLabels[fitting.method]} field={`${field}.value`} value={fitting.value} units={methodUnits[fitting.method]} onValue={changeValue} />
+      </PumpFieldRow>
+      <details className="pump-disclosure pipe-wide"><summary>Ergänzungen zum Einbau</summary>
+        <div className="pump-compact-fields">
+      <InputField label="Bezeichnung des Verlustelements" value={fitting.name} onChange={(event) => onChange({ ...fitting, name: event.currentTarget.value })} />
+      <InputField label="Verlustelement aktiviert" type="checkbox" checked={fitting.enabled} onChange={(event) => onChange({ ...fitting, enabled: event.currentTarget.checked })} />
       <InputField label="Quelle des Verlustwerts" placeholder="Zum Beispiel Datenblatt oder eigene Messung" value={fitting.source} onChange={(event) => onChange({ ...fitting, source: event.currentTarget.value })} />
       <SelectField label="Bezug der Geschwindigkeit" value={fitting.reference} onChange={(event) => onChange({ ...fitting, reference: event.currentTarget.value as LossElement['reference'], referenceSize: undefined })}>
         <option value="pipe">Innendurchmesser dieses Abschnitts</option>
         <option value="diameter">Eigener Bezugsdurchmesser</option>
         <option value="area">Eigener Bezugsquerschnitt</option>
       </SelectField>
+        </div>
+      </details>
+      {(fitting.reference !== 'pipe' || fitting.method === 'diffuser') && <PumpFieldRow fields={[`${field}.referenceSize`, `${field}.outletArea`]}>
       {fitting.reference === 'diameter' && (
         <QuantityField label="Bezugsdurchmesser" field={`${field}.referenceSize`} value={fitting.referenceSize} units={millimetresFirst} onValue={(referenceSize) => onChange({ ...fitting, referenceSize })} />
       )}
@@ -98,6 +106,7 @@ function FittingFields({ fitting, result, onChange }: FittingFieldsProps) {
       {fitting.method === 'diffuser' && (
         <QuantityField label="Diffusor-Austrittsquerschnitt" field={`${field}.outletArea`} value={fitting.outletArea} units={units.area} onValue={(outletArea) => onChange({ ...fitting, outletArea })} />
       )}
+      </PumpFieldRow>}
     </InputSection>
   } />;
 }
@@ -106,9 +115,10 @@ interface FittingEditorProps {
   fittings: LossElement[];
   result?: PipeResult;
   onChange: (fittings: LossElement[]) => void;
+  fittingMove?: { destinations: readonly PipeSegment[]; move: (id: string, destination: string) => void };
 }
 
-function FittingEditor({ fittings, result, onChange }: FittingEditorProps) {
+function FittingEditor({ fittings, result, onChange, fittingMove }: FittingEditorProps) {
   const validation = useValidationFields();
   const [kind, setKind] = useState<LossKind>('custom');
   const [addedId, setAddedId] = useState<string>();
@@ -132,6 +142,13 @@ function FittingEditor({ fittings, result, onChange }: FittingEditorProps) {
           <summary>{fitting.name || `Einbau ${index + 1}`} · {validation.has(`fitting.${fitting.id}.`) ? 'Eingabe prüfen' : fitting.enabled ? 'aktiv' : 'deaktiviert'}</summary>
           <div className="pump-stack">
             <FittingFields fitting={fitting} result={result?.fittings.find(({ id }) => id === fitting.id)} onChange={(next) => onChange(fittings.map((item) => item.id === fitting.id ? next : item))} />
+            {fittingMove && fittingMove.destinations.length > 0 && <SelectField label="Einbau in Rohrabschnitt verschieben" value=""
+              onChange={(event) => fittingMove.move(fitting.id, event.currentTarget.value)}>
+              <option value="">Zielabschnitt auswählen</option>
+              {fittingMove.destinations.map((destination) => <option key={destination.id} value={destination.id}>
+                {destination.name || 'Rohrabschnitt'} · {sideLabels[destination.side]}
+              </option>)}
+            </SelectField>}
             <div className="pump-actions">
               <Button variant="secondary" onClick={() => onChange(fittings.filter((item) => item.id !== fitting.id))} aria-label={`${fitting.name || `Einbau ${index + 1}`} entfernen`}>Einbau entfernen</Button>
             </div>
@@ -142,14 +159,16 @@ function FittingEditor({ fittings, result, onChange }: FittingEditorProps) {
   );
 }
 
-function PipeFields({ pipe, onChange, result }: { pipe: PipeSegment; onChange: (pipe: PipeSegment) => void; result?: PipeResult }) {
+function PipeFields({ pipe, onChange, result, fittingMove }: {
+  pipe: PipeSegment; onChange: (pipe: PipeSegment) => void; result?: PipeResult; fittingMove?: FittingEditorProps['fittingMove'];
+}) {
   const field = `pipe.${pipe.id}`;
   const validation = useValidationFields();
   const state = validation.has(field + '.') ? 'invalid' : result ? 'valid' : 'pending';
   const trace = result?.trace ?? [];
   return (
     <div className="pump-stack">
-      <CalculationTemplate visual={<PipeVisual pipe={pipe} result={result} />} formulas={<PumpFormulas ids={['friction', 'loss']} />}
+      <CalculationTemplate resultsBelowInputs visual={<PipeVisual pipe={pipe} result={result} />} formulas={<PumpFormulas ids={['friction', 'loss']} />}
         onReset={() => onChange({ ...pipe, length: undefined, diameter: undefined, roughness: undefined, frictionFactor: undefined,
           startElevation: undefined, endElevation: undefined, frictionMode: 'auto' })}
         results={<PumpValues state={state} values={[
@@ -160,39 +179,49 @@ function PipeFields({ pipe, onChange, result }: { pipe: PipeSegment; onChange: (
           .map((step) => <TraceResult key={step.label} step={step} state={state} />)}</div>}
         inputs={<div className="pump-stack">
       <InputSection title={pipe.name || 'Rohrleitungsabschnitt'}>
+        <PumpFieldRow fields={[`${field}.length`]}>
+          <SelectField label="Anlagenseite" value={pipe.side} onChange={(event) => onChange({ ...pipe, side: event.currentTarget.value as PipeSegment['side'] })}>
+            {Object.entries(sideLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </SelectField>
+          <QuantityField label="Rohrleitungslänge L" field={`${field}.length`} value={pipe.length} units={units.length} onValue={(length) => onChange({ ...pipe, length })} />
+        </PumpFieldRow>
+        <PumpFieldRow fields={[`${field}.diameter`, `${field}.roughness`, `${field}.frictionFactor`]}>
+          <QuantityField label="Rohrinnendurchmesser D" field={`${field}.diameter`} value={pipe.diameter} units={millimetresFirst} onValue={(diameter) => onChange({ ...pipe, diameter })} />
+          {pipe.frictionMode === 'auto' ? (
+            <QuantityField label="Absolute Rohrrauheit k" field={`${field}.roughness`} value={pipe.roughness} units={millimetresFirst} onValue={(roughness) => onChange({ ...pipe, roughness })} />
+          ) : (
+            <QuantityField label="Rohrreibungsbeiwert λ" field={`${field}.frictionFactor`} value={pipe.frictionFactor} onValue={(frictionFactor) => onChange({ ...pipe, frictionFactor })} />
+          )}
+        </PumpFieldRow>
+      </InputSection>
+      <details className="pump-disclosure"><summary>Ergänzungen zum Rohrabschnitt</summary><div className="pump-compact-fields">
         <InputField label="Name des Rohrabschnitts" value={pipe.name} onChange={(event) => onChange({ ...pipe, name: event.currentTarget.value })} />
         <InputField label="Rohrabschnitt aktiviert" type="checkbox" checked={pipe.enabled} onChange={(event) => onChange({ ...pipe, enabled: event.currentTarget.checked })} />
-        <SelectField label="Anlagenseite" value={pipe.side} onChange={(event) => onChange({ ...pipe, side: event.currentTarget.value as PipeSegment['side'] })}>
-          {Object.entries(sideLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-        </SelectField>
-        <InputField label="Startknoten" description="Knoten und Zwischenhöhen dokumentieren den Strang. Die Reihenfolge der Tabelle bestimmt die Serie." value={pipe.startNode} onChange={(event) => onChange({ ...pipe, startNode: event.currentTarget.value })} />
+        <InputField label="Startknoten" value={pipe.startNode} onChange={(event) => onChange({ ...pipe, startNode: event.currentTarget.value })} />
         <InputField label="Endknoten" value={pipe.endNode} onChange={(event) => onChange({ ...pipe, endNode: event.currentTarget.value })} />
-        <QuantityField label="Rohrleitungslänge L" field={`${field}.length`} value={pipe.length} units={units.length} onValue={(length) => onChange({ ...pipe, length })} />
-        <QuantityField label="Rohrinnendurchmesser D" field={`${field}.diameter`} value={pipe.diameter} units={millimetresFirst} onValue={(diameter) => onChange({ ...pipe, diameter })} />
         <InputField label="Material" value={pipe.material} onChange={(event) => onChange({ ...pipe, material: event.currentTarget.value })} />
         <SelectField label="Darcy-Rohrreibungsbeiwert λ" value={pipe.frictionMode} onChange={(event) => onChange({ ...pipe, frictionMode: event.currentTarget.value as PipeSegment['frictionMode'] })}>
           <option value="auto">Automatisch aus Reynolds-Zahl und Rauheit</option>
           <option value="manual">Manuell eingeben</option>
         </SelectField>
-        {pipe.frictionMode === 'auto' ? (
-          <QuantityField label="Absolute Rohrrauheit k" field={`${field}.roughness`} value={pipe.roughness} units={millimetresFirst} onValue={(roughness) => onChange({ ...pipe, roughness })} />
-        ) : (
-          <QuantityField label="Rohrreibungsbeiwert λ" field={`${field}.frictionFactor`} value={pipe.frictionFactor} onValue={(frictionFactor) => onChange({ ...pipe, frictionFactor })} />
-        )}
-      </InputSection>
-      <InputSection title="Höhen des Rohrabschnitts" description="Anfang und Ende beziehen sich auf dasselbe Nullniveau wie die Bilanzgrenzen. Die Rohrhöhen dienen dem lokalen Druckverlauf. Für die gesamte Förderhöhe zählt die Differenz zwischen Anlageneintritt und -austritt.">
+      </div>
+      <InputSection title="Höhen des Rohrabschnitts" description="Die Rohrhöhen dienen dem lokalen Druckverlauf. Verwende dasselbe Nullniveau wie an den Bilanzgrenzen.">
+        <PumpFieldRow>
         <QuantityField label="Geodätische Anfangshöhe" value={pipe.startElevation} units={units.length} onValue={(startElevation) => onChange({ ...pipe, startElevation })} />
         <QuantityField label="Geodätische Endhöhe" value={pipe.endElevation} units={units.length} onValue={(endElevation) => onChange({ ...pipe, endElevation })} />
+        </PumpFieldRow>
         {finite(pipe.startElevation) && finite(pipe.endElevation) && <p className="field-description">Höhenunterschied des Abschnitts Δz = {formatNumber(pipe.endElevation - pipe.startElevation)} m</p>}
       </InputSection>
+      </details>
         </div>} />
-      <FittingEditor fittings={pipe.fittings} result={result} onChange={(fittings) => onChange({ ...pipe, fittings })} />
+      <FittingEditor fittings={pipe.fittings} result={result} fittingMove={fittingMove} onChange={(fittings) => onChange({ ...pipe, fittings })} />
     </div>
   );
 }
 
-export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
+export function PipeEditor({ pipes, onChange, sketch, systemResult, setup }: {
   pipes: PipeSegment[]; onChange: (pipes: PipeSegment[]) => void; sketch?: HydraulicProject; systemResult?: SystemResult;
+  setup?: { inputs: ReactNode; visual: ReactNode };
 }) {
   const validation = useValidationFields();
   const editorId = useId();
@@ -223,6 +252,18 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
     onChange(ordered);
   }
 
+  function moveFitting(id: string, destination: string) {
+    const fitting = selected?.fittings.find((item) => item.id === id);
+    const target = pipes.find((pipe) => pipe.id === destination && pipe.id !== selected?.id);
+    if (!selected || !fitting || !target) return;
+    onChange(pipes.map((pipe) => {
+      if (pipe.id === selected.id) return { ...pipe, fittings: pipe.fittings.filter((item) => item.id !== id) };
+      return pipe.id === target.id ? { ...pipe, fittings: [...pipe.fittings, fitting] } : pipe;
+    }));
+    setEditingId(target.id);
+    setFromSketch(target.id);
+  }
+
   const pipeTable = pipes.length > 0 && (
         <DataTable caption="Rohrleitungsabschnitte in Strömungsrichtung">
           <thead><tr><th scope="col">Abschnitt</th><th scope="col">Anlagenseite</th><th scope="col">Knoten</th><th scope="col">L (m)</th><th scope="col">D (mm)</th><th scope="col">Status</th><th scope="col">Bearbeitung</th></tr></thead>
@@ -250,8 +291,8 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
           </tbody>
         </DataTable>
   );
-  return (
-    <div className="pump-stack">
+  const controls = <div className="pump-stack">
+      {setup?.inputs}
       {sketch && <PipeSketch project={sketch} result={systemResult} onMove={(id, side, before) => onChange(positionPipe(pipes, id, side, before))}
         onEdit={(id) => { setEditingId(id); setFromSketch(id); }} />}
       <div className="pump-actions">
@@ -264,6 +305,10 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
           onChange([...pipes, pipe]);
         }}>Rohrabschnitt hinzufügen</Button>
       </div>
+    </div>;
+  return (
+    <div className="pump-stack">
+      {setup ? <div className="pump-resistance-layout">{controls}{setup.visual}</div> : controls}
       {sketch && pipeTable ? <details className="pump-disclosure"><summary>Rohrabschnittsliste</summary>{pipeTable}</details> : pipeTable}
       {selected && (
         <div className="pump-stack" id={editorId} ref={editor} tabIndex={-1}>
@@ -280,7 +325,8 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult }: {
               onChange(pipes.filter((pipe) => pipe.id !== selected.id));
             }}>Abschnitt entfernen</Button>
           </div>
-          <PipeFields key={selected.id} pipe={selected} result={systemResult?.pipes.find(({ id }) => id === selected.id)} onChange={(next) => {
+          <PipeFields key={selected.id} pipe={selected} result={systemResult?.pipes.find(({ id }) => id === selected.id)}
+            fittingMove={sketch ? { destinations: pipes.filter((pipe) => pipe.id !== selected.id), move: moveFitting } : undefined} onChange={(next) => {
             const updated = pipes.map((pipe) => pipe.id === selected.id ? next : pipe);
             onChange(sketch && (next.side === 'suction') !== (selected.side === 'suction') ? positionPipe(updated, next.id, next.side) : updated);
           }} />

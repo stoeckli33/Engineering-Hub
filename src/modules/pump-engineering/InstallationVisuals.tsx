@@ -5,6 +5,7 @@ import { HydraulicPlot } from './HydraulicPlot';
 import { headContributions, pressureStations, relativeHeights } from './hydraulicVisualData';
 import { absolutePressure, type FittingResult, type PipeResult, type SystemResult } from './hydraulics';
 import type { Boundary, HydraulicProject, LossElement, PipeSegment } from './model';
+import { installationMode, installationModes } from './installationMode';
 import { finite } from './specialHydraulics';
 import { TechnicalLabels, TechnicalVisual } from './TechnicalVisual';
 import { formatNumber as fmt } from './units';
@@ -36,27 +37,89 @@ function BoundaryShape({ boundary, x, y, outlet }: { boundary: Boundary; x: numb
   return <path d={'M' + (x - 13) + ' ' + y + 'h26m-13-10v20'} />;
 }
 
+export function InstallationContextSketch({ project }: { project: HydraulicProject }) {
+  const mode = installationMode(project);
+  const loop = mode === 'closed-loop';
+  return <svg className="technical-svg pump-context-sketch" viewBox="0 0 346 106" role="img" aria-label={installationModes[mode]}>
+    {loop ? <>
+      <path d="M154 71H77V30H268V71H188" />
+      <FlowArrow x={211} y={71} /><g transform="translate(167 30) rotate(180)"><FlowArrow /></g>
+      <text x="171" y="21" textAnchor="middle">Umlauf</text>
+    </> : <>
+      <BoundaryShape boundary={project.inlet} x={44} y={59} />
+      <BoundaryShape boundary={project.outlet} x={301} y={43} outlet />
+      <path d="M78 71H154M188 71H235V55H267" />
+      <FlowArrow x={92} y={71} /><FlowArrow x={200} y={71} />
+      <text x="44" y="25" textAnchor="middle">{project.inlet.kind === 'open-tank' ? 'pₐₜₘ' : 'pₑ'}</text>
+      <text x="301" y="16" textAnchor="middle">{project.outlet.kind === 'open-tank' || project.outlet.kind === 'free-jet' ? 'pₐₜₘ' : 'pₐ'}</text>
+      <text x="44" y="100" textAnchor="middle">Eintritt</text>
+      <text x="301" y="100" textAnchor="middle">Austritt</text>
+    </>}
+    <PumpSymbol x={171} y={71} />
+  </svg>;
+}
+
+interface RoutePoint {
+  x: number;
+  y: number;
+  known: boolean;
+}
+
+function pipeRoute(sections: readonly { pipe: PipeSegment; number: number }[], start: RoutePoint, end: RoutePoint, elevations: readonly number[]) {
+  const width = (end.x - start.x) / Math.max(1, sections.length);
+  const landmarks = [start, ...sections.flatMap(({ pipe, number }, index) => {
+    const x = start.x + index * width;
+    const offset = (number - 1) * 2;
+    const points: RoutePoint[] = [];
+    if (finite(pipe.startElevation)) points.push({ x: x + width * 0.15, y: elevations[offset], known: true });
+    if (finite(pipe.endElevation)) points.push({ x: x + width * 0.85, y: elevations[offset + 1], known: true });
+    return points;
+  }), end];
+  const legs = landmarks.slice(1).map((to, index) => {
+    const from = landmarks[index];
+    return { from, to, turn: from.x + (to.x - from.x) * 0.45 };
+  });
+  const at = (x: number) => {
+    const leg = legs.find(({ to }) => x <= to.x) ?? legs[legs.length - 1];
+    return x < leg.turn ? leg.from.y : leg.to.y;
+  };
+  const markers = sections.map(({ pipe, number }, index) => {
+    const x = start.x + width * (index + 0.5);
+    const fittings = pipe.enabled ? pipe.fittings.filter((item) => item.enabled) : [];
+    const symbols = fittings.slice(0, Math.floor(width / 18));
+    return { pipe, number, x, y: at(x), fittings, symbols, numbered: width >= 22 };
+  });
+  return { legs, at, markers };
+}
+
+function boundaryPort(boundary: Boundary, y: number, outlet = false): RoutePoint {
+  const center = outlet ? 502 : 48;
+  const known = finite(boundary.elevation);
+  if (boundary.kind === 'free-jet') return { x: center - (outlet ? 28 : 4), y, known };
+
+  const tank = boundary.kind.endsWith('tank');
+  const offset = tank ? 34 : 13;
+  return { x: center + (outlet ? -offset : offset), y: y + (tank ? 12 : 0), known };
+}
+
 export function InstallationVisual({ project, result }: { project: HydraulicProject; result?: SystemResult }) {
   const [hidden, setHidden] = useState<string[]>([]);
-  const loop = project.layout === 'closed-loop';
+  const mode = installationMode(project);
+  const loop = mode === 'closed-loop';
   const inlet = loop ? project.loopReference ? project.loopBoundary : undefined : project.inlet;
   const outlet = loop ? inlet : project.outlet;
   const inletHeight = inlet?.elevation;
   const outletHeight = outlet?.elevation;
-  const heights = [inletHeight, project.pumpElevation, outletHeight];
-  const [e, s, a] = relativeHeights(heights, 39, 103);
-  const knownPath = heights.every(finite);
-  const pipeMarkers = [true, false].flatMap((suction) => {
-    const layout = loop ? (suction ? [121, s, 258, s] : [292, s, 430, s])
-      : suction ? [82, e + (project.inlet.kind.endsWith('tank') ? 12 : 0), 258, s]
-        : [292, s, 468, a + (project.outlet.kind.endsWith('tank') ? 12 : 0)];
-    const [x1, y1, x2, y2] = layout;
-    const sections = project.pipes.filter((pipe) => (pipe.side === 'suction') === suction);
-    return sections.map((pipe, index) => {
-      const fraction = (index + 1) / (sections.length + 1);
-      return { pipe, x: x1 + (x2 - x1) * fraction, y: y1 + (y2 - y1) * fraction, numbered: sections.length <= 6 };
-    });
-  });
+  const heights = [inletHeight, project.pumpElevation, outletHeight, ...project.pipes.flatMap(({ startElevation, endElevation }) => [startElevation, endElevation])];
+  const [e, s, a, ...sectionHeights] = relativeHeights(heights, 39, 103);
+  const start = loop ? { x: 108, y: finite(inletHeight) ? e : s, known: true } : boundaryPort(project.inlet, e);
+  const end = loop ? { x: 442, y: start.y, known: true } : boundaryPort(project.outlet, a, true);
+  const pumpPort = { y: s, known: loop || finite(project.pumpElevation) };
+  const sections = project.pipes.map((pipe, index) => ({ pipe, number: index + 1 }));
+  const routes = [
+    pipeRoute(sections.filter(({ pipe }) => pipe.side === 'suction'), start, { x: 258, ...pumpPort }, sectionHeights),
+    pipeRoute(sections.filter(({ pipe }) => pipe.side !== 'suction'), { x: 292, ...pumpPort }, end, sectionHeights),
+  ];
   const losses = result ? headContributions(project, result) : [];
   const side = (series: string) => losses.length && result?.modelledLossHead !== undefined && project.resistance.mode === 'sections'
     ? losses.filter((item) => item.series === series).reduce((sum, item) => sum + item.value, 0) : undefined;
@@ -78,26 +141,37 @@ export function InstallationVisual({ project, result }: { project: HydraulicProj
     ['Saugverluste', side('suction'), 'm'], ['Druckseitige Verluste', side('discharge'), 'm'], ['Hₐ', result?.head, 'm'],
   ] as const;
   return <TechnicalVisual id="installation">
-    <svg className="technical-svg installation-svg" viewBox="0 0 550 172" role="img" aria-label={loop ? 'Schema des geschlossenen Kreislaufs' : 'Anlagenschema mit Eintritt, Pumpe und Austritt'}>
+    <svg className="technical-svg installation-svg" viewBox="0 0 550 172" role="img" aria-label={installationModes[mode]} data-installation-mode={mode}>
       {!loop && <BoundaryShape boundary={project.inlet} x={48} y={e} />}
       <PumpSymbol x={275} y={s} />
       {!loop && <BoundaryShape boundary={project.outlet} x={502} y={a} outlet />}
-      {loop && <path d="M258 81h-137v-50h309v50H292" transform={'translate(0 ' + (s - 81) + ')'} />}
-      {!loop && <>
-        <path className={knownPath ? undefined : 'tech-unknown'} d={'M82 ' + (project.inlet.kind.endsWith('tank') ? e + 12 : e) + 'L258 ' + s + 'M292 ' + s + 'L468 ' + (project.outlet.kind.endsWith('tank') ? a + 12 : a)} />
-        <FlowArrow x={117} y={148} /><FlowArrow x={403} y={148} />
+      {loop && <>
+        <path data-pipe-route="return" d={`M${start.x} ${start.y}V20H${end.x}V${end.y}`} />
+        <g transform="translate(287 20) rotate(180)"><FlowArrow /></g>
       </>}
+      {!loop && <><FlowArrow x={117} y={148} /><FlowArrow x={403} y={148} /></>}
       {loop && <FlowArrow x={340} y={148} />}
-      {pipeMarkers.map(({ pipe, x, y, numbered }) => <g key={pipe.id} data-schematic-pipe={pipe.id} transform={`translate(${x} ${y})`}>
-        <title>{pipe.name}</title>
-        <path className={pipe.enabled ? 'tech-flow' : 'tech-unknown'} d="M-2-4v8m4-8v8" />
-        {numbered && <text x="0" y="-9" textAnchor="middle">{project.pipes.indexOf(pipe) + 1}</text>}
+      {routes.map(({ legs, markers, at }, routeIndex) => <g key={routeIndex} data-schematic-side={routeIndex === 0 ? 'suction' : 'discharge'}>
+        {legs.map(({ from, to, turn }) => <path key={from.x} data-pipe-route="section" className={from.known && to.known ? undefined : 'tech-unknown'}
+          d={`M${from.x} ${from.y}H${turn}V${to.y}H${to.x}`} />)}
+        {markers.map(({ pipe, number, symbols, fittings, x, y, numbered }) => <g key={pipe.id} data-schematic-pipe={pipe.id} transform={`translate(${x} ${y})`}>
+          <title>{[pipe.name, ...fittings.map(({ name }) => name)].join(' · ')}</title>
+          {symbols.length ? symbols.map((fitting, index) => {
+            const offset = (index - (symbols.length - 1) / 2) * 18;
+            return <g key={fitting.id} data-schematic-fitting={fitting.id} transform={`translate(${offset} ${at(x + offset) - y})`}>
+              <title>{fitting.name}</title>
+              <rect className="pipe-fitting-surface" x="-8.4" y="-6" width="16.8" height="12" rx="1" />
+              <g transform="translate(-8.4 -4.8) scale(.6)"><FittingShape kind={fitting.kind} /></g>
+            </g>;
+          }) : <path className={pipe.enabled ? 'tech-flow' : 'tech-unknown'} d="M-2-4v8m4-8v8" />}
+          {numbered && <text x="0" y="-11" textAnchor="middle">{number}{fittings.length > symbols.length && ' +' + (fittings.length - symbols.length)}</text>}
+        </g>)}
       </g>)}
       <text x="48" y="158" textAnchor="middle">{loop ? 'Kreislauf' : 'Eintritt'}</text>
       <text x="275" y="158" textAnchor="middle">Pumpe</text>
       {!loop && <text x="502" y="158" textAnchor="middle">Austritt</text>}
     </svg>
-    <p className="field-description">Markierungen folgen der Rohrreihenfolge. Gestrichelte Verbindungen markieren fehlende Höhenangaben.</p>
+    <p className="field-description">Die Stufen zeigen Höhenunterschiede schematisch. Gestrichelte Leitungen kennzeichnen offene Höhenangaben.</p>
     <details className="technical-options"><summary>Beschriftungen</summary>
       <div className="pump-actions" aria-label="Beschriftungen des Anlagenschemas">
         {labels.map(([label]) => <label key={label}><input type="checkbox" checked={!hidden.includes(label)}
@@ -108,12 +182,16 @@ export function InstallationVisual({ project, result }: { project: HydraulicProj
   </TechnicalVisual>;
 }
 
-export function PipeVisual({ pipe, result }: { pipe: PipeSegment; result?: PipeResult }) {
-  return <TechnicalVisual id="pipe">
-    <svg className="technical-svg" viewBox="0 0 300 66" role="img" aria-label="Rohrabschnitt mit Länge L, Innendurchmesser D und Strömungsrichtung">
+export function PipeSectionSketch() {
+  return <svg className="technical-svg pump-goal-sketch" viewBox="0 0 300 66" role="img" aria-label="Rohrabschnitt mit Länge L, Innendurchmesser D und Strömungsrichtung">
       <path d="M32 19h235M32 43h235m-235 8h235m-235-4v8m235-8v8M38 20v22m-3-19 3-3 3 3m-6 16 3 3 3-3" />
       <FlowArrow x={131} y={31} /><text x="47" y="34">D</text><text x="150" y="64" textAnchor="middle">L</text>
-    </svg>
+  </svg>;
+}
+
+export function PipeVisual({ pipe, result }: { pipe: PipeSegment; result?: PipeResult }) {
+  return <TechnicalVisual id="pipe">
+    <PipeSectionSketch />
     <TechnicalLabels values={[
       ['L', pipe.length, 'm'], ['D', finite(pipe.diameter) ? pipe.diameter * 1000 : undefined, 'mm'],
       ['k', finite(pipe.roughness) ? pipe.roughness * 1000 : undefined, 'mm'], ['v', result?.velocity, 'm/s'],

@@ -2,8 +2,12 @@ import { Button } from '../../components/Button';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
 import { absolutePressure, pressureFromAbsolute, resolveViscosity } from './hydraulics';
+import { changeInstallationMode, installationMode, targetIsAvailable } from './installationMode';
+import { InstallationTabs } from './InstallationTabs';
+import { InstallationContextSketch } from './InstallationVisuals';
 import type { HydraulicProject } from './model';
 import { PumpFormulas, PumpValues } from './PumpCalculationParts';
+import { PumpFieldRow } from './PumpFieldRow';
 import { QuantityField } from './QuantityField';
 import { mediaLibrary } from './referenceData';
 import { mixture } from './specialHydraulics';
@@ -18,18 +22,30 @@ interface ProjectInputsProps {
   onChange: (project: HydraulicProject) => void;
 }
 
-function FluidInputs({ fluid, showAtmosphere, onChange }: { fluid: Fluid; showAtmosphere: boolean; onChange: (fluid: Fluid) => void }) {
+function FluidInputs({ fluid, onChange }: { fluid: Fluid; onChange: (fluid: Fluid) => void }) {
+  return <InputSection title="Fördermedium">
+    <PumpFieldRow fields={['fluid.density', 'fluid.viscosity']}>
+      <QuantityField label="Dichte ρ" field="fluid.density" value={fluid.density} units={units.density}
+        onValue={(density) => onChange({ ...fluid, density })} />
+      <QuantityField key={fluid.viscosityKind} field="fluid.viscosity"
+        label={fluid.viscosityKind === 'dynamic' ? 'Dynamische Viskosität μ' : 'Kinematische Viskosität ν'}
+        value={fluid.viscosity} units={fluid.viscosityKind === 'dynamic' ? units.dynamicViscosity : units.kinematicViscosity}
+        onValue={(viscosity) => onChange({ ...fluid, viscosity })} />
+    </PumpFieldRow>
+  </InputSection>;
+}
+
+function FluidOptions({ fluid, showAtmosphere, onChange }: { fluid: Fluid; showAtmosphere: boolean; onChange: (fluid: Fluid) => void }) {
   const validation = useValidationFields();
   const viscosities = resolveViscosity(fluid);
   const viscosityModeLocked = fluid.viscosity !== undefined && viscosities === undefined;
   const solids = mixture(fluid.density, fluid.solidsDensity, fluid.solidsFraction);
 
   return (
-    <div className="pump-stack">
-      <CalculationTemplate inputTitle={false} inputs={<>
-        <InputSection title="Fördermedium" description="Die Stoffwerte sind frei einstellbar. Eine Änderung der Temperatur berechnet die übrigen Stoffwerte nicht neu.">
-          <InputField label="Bezeichnung des Fördermediums" value={fluid.name} onChange={(event) => onChange({ ...fluid, name: event.currentTarget.value })} />
-          <QuantityField label="Dichte ρ" field="fluid.density" value={fluid.density} units={units.density} onValue={(density) => onChange({ ...fluid, density })} />
+    <div className="pump-supplements">
+      <details className="pump-disclosure pipe-wide" open={validation.has('fluid.vaporPressure') || validation.has('fluid.atmosphericPressure') || undefined}>
+        <summary>Ergänzungen zum Fördermedium</summary>
+        <div className="pump-compact-fields">
           <SelectField
             label="Viskosität eingeben als"
             value={fluid.viscosityKind}
@@ -43,31 +59,19 @@ function FluidInputs({ fluid, showAtmosphere, onChange }: { fluid: Fluid; showAt
             <option value="dynamic">Dynamische Viskosität μ</option>
             <option value="kinematic">Kinematische Viskosität ν</option>
           </SelectField>
-          <QuantityField
-            key={fluid.viscosityKind}
-            field="fluid.viscosity"
-            label={fluid.viscosityKind === 'dynamic' ? 'Dynamische Viskosität μ' : 'Kinematische Viskosität ν'}
-            value={fluid.viscosity}
-            units={fluid.viscosityKind === 'dynamic' ? units.dynamicViscosity : units.kinematicViscosity}
-            onValue={(viscosity) => onChange({ ...fluid, viscosity })}
-          />
+          <InputField label="Bezeichnung des Fördermediums" value={fluid.name} onChange={(event) => onChange({ ...fluid, name: event.currentTarget.value })} />
           {showAtmosphere && <QuantityField label="Atmosphärendruck (absolut)" field="fluid.atmosphericPressure" value={fluid.atmosphericPressure} units={absolutePressureUnits} onValue={(atmosphericPressure) => onChange({ ...fluid, atmosphericPressure })} />}
-        </InputSection>
+          <QuantityField label="Temperatur" description="Eine Änderung berechnet die übrigen Stoffwerte nicht neu." value={fluid.temperature} units={units.temperature} onValue={(temperature) => onChange({ ...fluid, temperature })} />
+          <QuantityField label="Dampfdruck pᵥ (absolut)" field="fluid.vaporPressure" value={fluid.vaporPressure} units={absolutePressureUnits} onValue={(vaporPressure) => onChange({ ...fluid, vaporPressure })} />
+          <QuantityField label="Spezifische Wärmekapazität" value={fluid.heatCapacity} units={units.heatCapacity} onValue={(heatCapacity) => onChange({ ...fluid, heatCapacity })} />
+        </div>
         <div className="pump-actions">
           {mediaLibrary.map((medium) => (
             <Button key={medium.name} variant="secondary" onClick={() => onChange({ ...fluid, ...medium })}>Richtwerte für {medium.name} übernehmen</Button>
           ))}
         </div>
-      </>} formulas={<PumpFormulas ids={['viscosity']} />} />
-      <details className="pump-disclosure" open={validation.has('fluid.vaporPressure') || undefined}>
-        <summary>Temperatur und Dampfdruck</summary>
-        <div className="pump-compact-fields">
-          <QuantityField label="Temperatur" value={fluid.temperature} units={units.temperature} onValue={(temperature) => onChange({ ...fluid, temperature })} />
-          <QuantityField label="Dampfdruck pᵥ (absolut)" field="fluid.vaporPressure" value={fluid.vaporPressure} units={absolutePressureUnits} onValue={(vaporPressure) => onChange({ ...fluid, vaporPressure })} />
-          <QuantityField label="Spezifische Wärmekapazität" value={fluid.heatCapacity} units={units.heatCapacity} onValue={(heatCapacity) => onChange({ ...fluid, heatCapacity })} />
-        </div>
       </details>
-      <details className="pump-disclosure" open={validation.has('fluid.solidsFraction') || undefined}>
+      <details className="pump-disclosure pipe-wide" open={validation.has('fluid.solidsFraction') || undefined}>
         <summary>Fördermedium mit Feststoffgehalt</summary>
         <CalculationTemplate inputTitle={false} resultsBelowInputs inputs={<>
           <p className="field-description">Flüssigkeitsdichte aus dem Fördermedium{fluid.density === undefined ? ' ergänzen.' : ' · ' + formatNumber(fluid.density) + ' kg/m³.'}</p>
@@ -94,7 +98,7 @@ interface BoundaryInputsProps {
   onChange: (boundary: Boundary) => void;
 }
 
-export function BoundaryInputs({ boundary, position, atmosphericPressure, solvesPressure, onChange }: BoundaryInputsProps) {
+function useBoundaryFields({ boundary, position, atmosphericPressure, solvesPressure, onChange }: BoundaryInputsProps, compact = false) {
   const validation = useValidationFields();
   const inlet = position !== 'outlet';
   const loop = position === 'loop';
@@ -117,71 +121,115 @@ export function BoundaryInputs({ boundary, position, atmosphericPressure, solves
     }
   }
 
-  return (
-    <InputSection title={title} description={description}>
-      <SelectField label={`Bilanzgrenze ${title}`} error={validation.error(`${position}.kind`)} value={boundary.kind} onChange={(event) => onChange({ ...boundary, kind: event.currentTarget.value as Boundary['kind'] })}>
+  const boundaryType = <SelectField label={`Bilanzgrenze ${title}`} error={validation.error(`${position}.kind`)} value={boundary.kind} onChange={(event) => onChange({ ...boundary, kind: event.currentTarget.value as Boundary['kind'] })}>
         {!loop && <option value="open-tank">Offener grosser Behälter</option>}
         <option value="closed-tank">Geschlossener Behälter mit vorgegebenem Druck</option>
         <option value="pipe-section">Rohrquerschnitt</option>
         {!inlet && <option value="free-jet">Freier Rohrstrahl</option>}
-      </SelectField>
-      <QuantityField label={`Geodätische Höhe ${inlet ? 'zₑ' : 'zₐ'}`} field={`${position}.elevation`} description={boundary.kind.endsWith('tank') ? 'Höhe des Flüssigkeitsspiegels über dem gewählten Nullniveau.' : undefined} value={boundary.elevation} units={units.length} onValue={(elevation) => onChange({ ...boundary, elevation })} />
-      {needsArea && <QuantityField label={`Strömungsquerschnitt ${inlet ? 'Aₑ' : 'Aₐ'}`} field={`${position}.area`} value={boundary.area} units={units.area} onValue={(area) => onChange({ ...boundary, area })} />}
-      {atmosphericBoundary ? (
-        <p className="field-description">Der statische Druck an dieser Grenze entspricht dem Atmosphärendruck.</p>
-      ) : (
-        <>
-          <SelectField
-            label={`Druckbezug ${title}`}
-            value={boundary.pressureReference}
-            disabled={boundary.pressure !== undefined && !canConvertBasis}
-            description={!canConvertBasis ? 'Für die Umrechnung zwischen Druckbezügen wird der Atmosphärendruck benötigt.' : undefined}
-            onChange={(event) => changePressureBasis(event.currentTarget.value as Boundary['pressureReference'])}
-          >
-            <option value="absolute">Absolutdruck</option>
-            <option value="gauge">Relativdruck</option>
-          </SelectField>
-          {solvesPressure ? <p className="field-description">Der Druck an dieser Grenze wird berechnet.</p> : (
-            <QuantityField
-              label={`Statischer Druck ${inlet ? 'pₑ' : 'pₐ'}`}
-              field={`${position}.pressure`}
-              value={boundary.pressure}
-              units={boundary.pressureReference === 'absolute' ? absolutePressureUnits : gaugePressureUnits}
-              onValue={(pressure) => onChange({ ...boundary, pressure })}
-            />
-          )}
-        </>
-      )}
-    </InputSection>
-  );
+      </SelectField>;
+  const pressureBasis = !atmosphericBoundary && <SelectField
+    label={`Druckbezug ${title}`} value={boundary.pressureReference}
+    disabled={boundary.pressure !== undefined && !canConvertBasis}
+    description={!canConvertBasis ? 'Für die Umrechnung zwischen Druckbezügen wird der Atmosphärendruck benötigt.' : undefined}
+    onChange={(event) => changePressureBasis(event.currentTarget.value as Boundary['pressureReference'])}
+  >
+    <option value="absolute">Absolutdruck</option>
+    <option value="gauge">Relativdruck</option>
+  </SelectField>;
+
+  const elevation = <QuantityField label={`Geodätische Höhe ${inlet ? 'zₑ' : 'zₐ'}`} field={`${position}.elevation`}
+    description={!compact && boundary.kind.endsWith('tank') ? 'Höhe des Flüssigkeitsspiegels über dem gewählten Nullniveau.' : undefined}
+    value={boundary.elevation} units={units.length} onValue={(elevation) => onChange({ ...boundary, elevation })} />;
+  const area = needsArea && <QuantityField label={`Strömungsquerschnitt ${inlet ? 'Aₑ' : 'Aₐ'}`} field={`${position}.area`}
+    value={boundary.area} units={units.area} onValue={(area) => onChange({ ...boundary, area })} />;
+  const pressure = !atmosphericBoundary && (solvesPressure
+    ? <p className="field-description">{title} · Der Druck wird berechnet.</p>
+    : <QuantityField label={`Statischer Druck ${inlet ? 'pₑ' : 'pₐ'}`} field={`${position}.pressure`}
+        value={boundary.pressure} units={boundary.pressureReference === 'absolute' ? absolutePressureUnits : gaugePressureUnits}
+        onValue={(pressure) => onChange({ ...boundary, pressure })} />);
+  return { title, description, boundaryType, pressureBasis, elevation, area, pressure, atmosphericBoundary };
+}
+
+export function BoundaryInputs(props: BoundaryInputsProps) {
+  const fields = useBoundaryFields(props);
+  return <InputSection title={fields.title} description={fields.description}>
+    {fields.boundaryType}
+    <PumpFieldRow fields={[`${props.position}.elevation`, `${props.position}.area`]}>{fields.elevation}{fields.area}</PumpFieldRow>
+    {fields.atmosphericBoundary ? <p className="field-description">Der statische Druck an dieser Grenze entspricht dem Atmosphärendruck.</p> : (
+      <PumpFieldRow fields={[`${props.position}.pressure`]}>{fields.pressureBasis}{fields.pressure}</PumpFieldRow>
+    )}
+  </InputSection>;
+}
+
+function BoundaryPair({ inlet, outlet }: { inlet: BoundaryInputsProps; outlet: BoundaryInputsProps }) {
+  const validation = useValidationFields();
+  const entry = useBoundaryFields(inlet, true);
+  const exit = useBoundaryFields(outlet, true);
+  return <InputSection title="Eintritt e und Austritt a">
+    <PumpFieldRow fields={['inlet.elevation', 'outlet.elevation']}>{entry.elevation}{exit.elevation}</PumpFieldRow>
+    {(entry.area || exit.area) && <PumpFieldRow fields={['inlet.area', 'outlet.area']}>{entry.area}{exit.area}</PumpFieldRow>}
+    {(entry.pressure || exit.pressure) && <PumpFieldRow fields={['inlet.pressure', 'outlet.pressure']}>{entry.pressure}{exit.pressure}</PumpFieldRow>}
+    <div className="pump-compact-fields pipe-wide">
+      <details className="pump-disclosure" open={validation.has('inlet.kind') || undefined}>
+        <summary>Ergänzungen zum Eintritt</summary>
+        <div className="pump-stack">{entry.boundaryType}{entry.pressureBasis}</div>
+      </details>
+      <details className="pump-disclosure" open={validation.has('outlet.kind') || undefined}>
+        <summary>Ergänzungen zum Austritt</summary>
+        <div className="pump-stack">{exit.boundaryType}{exit.pressureBasis}</div>
+      </details>
+    </div>
+  </InputSection>;
 }
 
 export function ProjectInputs({ project, onChange }: ProjectInputsProps) {
   const validation = useValidationFields();
   const closedLoop = project.layout === 'closed-loop';
   const needsReference = !closedLoop || project.loopReference === true;
+  const mode = installationMode(project);
+
+  function setBoundary(position: 'inlet' | 'outlet', boundary: Boundary) {
+    const updated = { ...project, [position]: boundary };
+    onChange(targetIsAvailable(updated, project.target) ? updated : { ...updated, target: 'head' });
+  }
 
   return (
-    <details className="pump-disclosure" open>
+    <details className="pump-disclosure pump-project-inputs" open>
       <summary>Gegebene Eingabeparameter</summary>
       <div className="pump-stack">
-      <InputSection title="Förderstrom und Anlagenart">
-        <QuantityField label="Volumenstrom Q" field="flow" value={project.flow} units={units.flow} onValue={(flow) => onChange({ ...project, flow })} />
-        <SelectField label="Anlagenart" value={project.layout} onChange={(event) => {
-          const layout = event.currentTarget.value as HydraulicProject['layout'];
-          const target = layout === 'closed-loop' && (project.target === 'inlet-pressure' || project.target === 'outlet-pressure') ? 'head' : project.target;
-          onChange({ ...project, layout, target });
-        }}>
-          <option value="open-path">Strömungsweg mit Eintritt und Austritt</option>
-          <option value="closed-loop">Geschlossener Kreislauf</option>
-        </SelectField>
-      </InputSection>
-      <FluidInputs fluid={project.fluid} showAtmosphere={needsReference} onChange={(fluid) => onChange({ ...project, fluid })} />
-      {closedLoop ? <p className="field-description">Im geschlossenen Kreislauf heben sich Höhen- und Druckdifferenz der Gesamtbilanz auf. Die Pumpe deckt die Rohr- und Einbauverluste.</p> : <CalculationTemplate inputTitle={false} inputs={<div className="pump-stack">
-        <BoundaryInputs boundary={project.inlet} position="inlet" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={project.target === 'inlet-pressure'} onChange={(inlet) => onChange({ ...project, inlet })} />
-        <BoundaryInputs boundary={project.outlet} position="outlet" atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={project.target === 'outlet-pressure'} onChange={(outlet) => onChange({ ...project, outlet })} />
-      </div>} formulas={<PumpFormulas ids={['pressure']} />} />}
-      <details className="pump-disclosure" open={validation.has('loop.') || undefined}><summary>Pumpenaufstellung<span className="field-description pump-summary-description">Die Höhe der Saugflanschmitte dient als Bezug für die NPSH-Berechnung.</span></summary>
+      <InstallationTabs value={mode} onChange={(selected) => {
+        if (selected !== mode) onChange(changeInstallationMode(project, selected));
+      }}>
+        <div className="pump-installation">
+          <div className="pump-installation-column">
+          <figure>
+            <InstallationContextSketch project={project} />
+            <figcaption className="field-description">{closedLoop ? 'Die Förderhöhe deckt die Verluste im Umlauf.'
+              : project.inlet.kind === 'open-tank' && project.outlet.kind === 'open-tank'
+                ? 'Beide Flüssigkeitsspiegel stehen unter Atmosphärendruck.'
+                : 'Die Drücke und Höhen an den Bilanzgrenzen gehen in die Förderhöhe ein.'}</figcaption>
+          </figure>
+          <div className="pump-installation-fluid pump-stack">
+            <FluidInputs fluid={project.fluid} onChange={(fluid) => onChange({ ...project, fluid })} />
+            {!closedLoop && <FluidOptions fluid={project.fluid} showAtmosphere={needsReference} onChange={(fluid) => onChange({ ...project, fluid })} />}
+          </div>
+          </div>
+          <div className="pump-installation-column">
+          <div className="pump-installation-conditions pump-stack">
+            <QuantityField label="Volumenstrom Q" field="flow" value={project.flow} units={units.flow} onValue={(flow) => onChange({ ...project, flow })} />
+            {!closedLoop && <BoundaryPair inlet={{ boundary: project.inlet, position: 'inlet', atmosphericPressure: project.fluid.atmosphericPressure,
+              solvesPressure: project.target === 'inlet-pressure', onChange: (inlet) => setBoundary('inlet', inlet) }}
+              outlet={{ boundary: project.outlet, position: 'outlet', atmosphericPressure: project.fluid.atmosphericPressure,
+                solvesPressure: project.target === 'outlet-pressure', onChange: (outlet) => setBoundary('outlet', outlet) }} />}
+          </div>
+          <div className="pump-installation-formulas pump-stack">
+            <PumpFormulas ids={['viscosity']} />
+            {closedLoop && <FluidOptions fluid={project.fluid} showAtmosphere={needsReference} onChange={(fluid) => onChange({ ...project, fluid })} />}
+          </div>
+          </div>
+        </div>
+      </InstallationTabs>
+      <details className="pump-disclosure" open={validation.has('loop.') || undefined}><summary>Ergänzungen zur Pumpenaufstellung</summary>
         <CalculationTemplate inputTitle={false} inputs={<div className="pump-stack">
           <QuantityField label="Höhe der Saugflanschmitte zₛ" description="Verwende dasselbe Nullniveau wie am Eintritt. Bei einem Flüssigkeitsspiegel auf 0 m ist zₛ oberhalb positiv und unterhalb negativ." value={project.pumpElevation} units={units.length} onValue={(pumpElevation) => onChange({ ...project, pumpElevation })} />
           {closedLoop && <>

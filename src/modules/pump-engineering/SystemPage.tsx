@@ -9,6 +9,7 @@ import { displayedCurveRange, hasFixedLoss } from './curve';
 import { calculateSystem } from './hydraulics';
 import { CalculationTargetSketch, HeadWaterfall, InstallationVisual } from './InstallationVisuals';
 import { ImpellerPanel } from './ImpellerPanel';
+import { targetIsAvailable } from './installationMode';
 import { InversePanel } from './InversePanel';
 import { LocalCalculator } from './LocalCalculator';
 import type { HydraulicProject } from './model';
@@ -19,6 +20,7 @@ import { PipeEditor } from './PipeEditor';
 import { PowerPanel } from './PowerPanel';
 import { setProject, useHydraulicProject } from './project';
 import { ProjectInputs } from './ProjectInputs';
+import { PumpFieldRow } from './PumpFieldRow';
 import { PumpFormulas, type PumpSources } from './PumpCalculationParts';
 import { affinityParabola, bestEfficiency, buildPumpCurve, findPumpOperatingPoints, pumpPointAt, scaleCurve } from './pumpCharacteristics';
 import { emptyCurveRows, PumpCurveEditor, type CurveRow } from './PumpCurveEditor';
@@ -109,8 +111,15 @@ export function SystemPage({ tool }: ToolModuleProps) {
     </details>;
   }
 
-  return <ToolPage title={tool.title} description={tool.description} status={tool.status}
-    introduction={<><section className="tool-section" aria-labelledby="hydraulic-project-heading">
+  const resistanceInputs = <ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />;
+  const resistanceFormulas = <details className="pump-disclosure"><summary>Ergänzungen zu den Widerstandsformeln</summary>
+    <PumpFormulas ids={project.resistance.mode === 'sections' ? ['friction', 'loss'] : ['curve']} />
+  </details>;
+  const visualProject = project.resistance.mode === 'sections' ? project : { ...project, pipes: [] };
+  const resistanceVisual = <div className="pump-stack"><InstallationVisual project={visualProject} result={result} />{resistanceFormulas}</div>;
+
+  return <ToolPage className="pump-workspace" title={tool.title} description={tool.description}
+    introduction={<div className="pump-project-setup"><section className="tool-section" aria-labelledby="hydraulic-project-heading">
       <h2 className="tool-section-title" id="hydraulic-project-heading">Projektname</h2>
       <div className="pump-project-name">
         <InputField label="Projektname" className="pump-project-control" value={project.name} onChange={(event) => setProject({ ...project, name: event.currentTarget.value })} />
@@ -119,20 +128,22 @@ export function SystemPage({ tool }: ToolModuleProps) {
     </section>
       <section className="tool-section" aria-labelledby="hydraulic-target-heading">
         <h2 className="tool-section-title" id="hydraulic-target-heading">Berechnungsziel</h2>
-        <div className="pump-compact-fields">
+        <div className="pump-goal-layout">
           <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
             <SelectField label="Gesuchte Grösse" error={analysis.issues.find((issue) => issue.fields?.includes('target'))?.message}
               value={project.target} onChange={(event) => setProject({ ...project, target: event.currentTarget.value as HydraulicProject['target'] })}>
-              {targets.filter((target) => project.layout === 'open-path' || target === 'head' || target === 'loss' || target === project.target)
+              {targets.filter((target) => target === project.target || targetIsAvailable(project, target))
                 .map((target) => <option key={target} value={target}>{targetLabels[target]}</option>)}
             </SelectField>
-            {project.target !== 'head' && <QuantityField label="Vorgegebene Förderhöhe H" field="specifiedHead" value={project.specifiedHead}
-              units={units.length} onValue={(specifiedHead) => setProject({ ...project, specifiedHead })} />}
+            {project.target !== 'head' && <PumpFieldRow fields={['specifiedHead']}>
+              <QuantityField label="Vorgegebene Förderhöhe H" field="specifiedHead" value={project.specifiedHead}
+                units={units.length} onValue={(specifiedHead) => setProject({ ...project, specifiedHead })} />
+            </PumpFieldRow>}
           </div></ValidationFields.Provider>
           <CalculationTargetSketch target={project.target} />
         </div>
       </section>
-    </>}
+    </div>}
     slots={{
       inputs: <ValidationFields.Provider value={analysis.issues}><div className="pump-stack">
         <ProjectInputs project={project} onChange={setProject} />
@@ -141,25 +152,26 @@ export function SystemPage({ tool }: ToolModuleProps) {
       </div></ValidationFields.Provider>,
       settings: <ValidationFields.Provider value={analysis.issues}>
         <details className="pump-disclosure" open><summary>Widerstände und Rohrabschnitte</summary>
-          <CalculationTemplate inputTitle={false} inputs={<>
-            <ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />
-            {project.resistance.mode === 'sections' && <InstallationVisual project={project} result={result} />}
-          </>}
-            formulas={<PumpFormulas ids={project.resistance.mode === 'sections' ? ['friction', 'loss'] : ['curve']} />} />
-          {project.resistance.mode === 'sections' && <PipeEditor pipes={project.pipes} sketch={project} systemResult={result}
-            onChange={(pipes) => setProject({ ...project, pipes })} />}
+          {project.resistance.mode === 'sections'
+            ? <PipeEditor pipes={project.pipes} sketch={project} systemResult={result}
+                setup={{ inputs: resistanceInputs, visual: resistanceVisual }}
+                onChange={(pipes) => setProject({ ...project, pipes })} />
+            : <div className="pump-resistance-layout">{resistanceInputs}{resistanceVisual}</div>}
         </details>
       </ValidationFields.Provider>,
-      results: <CalculationTemplate results={result && <ResultSummary result={result} state={state} />}
-        status={<SystemIssues analysis={analysis} />}
-        trace={<BalancePreview result={result} state={state} />}
-        diagrams={<>
-          {result && <HeadWaterfall project={project} result={result} />}
+      results: <div className="pump-stack">
+        <div className="pump-results-layout">
+          <CalculationTemplate results={result && <ResultSummary result={result} state={state} />}
+            status={<SystemIssues analysis={analysis} />} trace={<BalancePreview result={result} state={state} />} />
           <SystemChart project={project} pumps={pumps} markers={markers} />
+        </div>
+        <div className="pump-supplements">
+          {result && <HeadWaterfall project={project} result={result} />}
           {curve && <PumpPerformanceDiagrams curve={curve} markers={markers} range={range} />}
-          {hasFixedLoss(project) && result && <p className="field-description">Der Auslegungspunkt gilt für die direkt vorgegebenen Verluste bei diesem Volumenstrom.</p>}
-        </>} />,
-      advanced: <div className="pump-stack">{priority.map((id) => topicDetails(id, panels[id]))}
+        </div>
+        {hasFixedLoss(project) && result && <p className="field-description">Der Auslegungspunkt gilt für die direkt vorgegebenen Verluste bei diesem Volumenstrom.</p>}
+      </div>,
+      advanced: <div className="pump-additional-grid">{priority.map((id) => topicDetails(id, panels[id]))}
         <LocalCalculator /><InversePanel project={project} onChange={setProject} />
       </div>,
       tables: result && <details className="pump-disclosure"><summary>Bilanzgrenzen und Verlusttabellen</summary><DetailTables result={result} /></details>,

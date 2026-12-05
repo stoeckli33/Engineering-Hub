@@ -10,9 +10,11 @@ import type { velocityTriangle } from './specialHydraulics';
 import { TechnicalLabels, TechnicalVisual } from './TechnicalVisual';
 import { formatNumber as fmt, units } from './units';
 
-function VelocityTriangle({ title, data }: { title: string; data: NonNullable<ReturnType<typeof velocityTriangle>> }) {
+function VelocityTriangle({ title, data, entry }: { title: string; data?: ReturnType<typeof velocityTriangle>; entry?: boolean }) {
   const id = useId();
-  const { origin, rim, tip } = trianglePlot(data);
+  const { origin, rim, tip } = data ? trianglePlot(data) : {
+    origin: { x: 46, y: 102 }, rim: { x: 185, y: 102 }, tip: { x: entry ? 46 : 146, y: 33 },
+  };
   const vectors = [
     { label: 'u', key: 'soll', start: origin, end: rim },
     { label: 'c', key: 'pump', start: origin, end: tip },
@@ -21,7 +23,8 @@ function VelocityTriangle({ title, data }: { title: string; data: NonNullable<Re
   const deg = (angle?: number) => angle === undefined ? undefined : angle * 180 / Math.PI;
   return <figure className="technical-triangle">
     <figcaption>{title}</figcaption>
-    <svg className="technical-svg velocity-triangle" viewBox="0 0 232 134" role="img" aria-label={title + ' · Vektor c = u + w'}>
+    <svg className="technical-svg velocity-triangle" viewBox="0 0 232 134" role="img"
+      aria-label={title + (data ? ' · Vektor c = u + w' : ' · schematisches Geschwindigkeitsdreieck')}>
       <defs>{vectors.map(({ key, label }) => <marker key={key} id={id + key} data-series={key} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
         <path className="triangle-arrow" d="M0 0l8 4-8 4Z"><title>{label}</title></path>
       </marker>)}</defs>
@@ -34,10 +37,10 @@ function VelocityTriangle({ title, data }: { title: string; data: NonNullable<Re
         </g>;
       })}
     </svg>
-    <TechnicalLabels values={[
+    {data && <TechnicalLabels values={[
       ['u', data.rim, 'm/s'], ['c', data.absolute, 'm/s'], ['w', data.relative, 'm/s'],
       ['cᵤ', data.tangential, 'm/s'], ['cₘ', data.meridional, 'm/s'], ['α', deg(data.alpha), '°'], ['β', deg(data.beta), '°'],
-    ]} />
+    ]} />}
   </figure>;
 }
 
@@ -50,35 +53,49 @@ export function ImpellerPanel({ referenceSpeed }: { referenceSpeed?: number }) {
   const result = calculateImpeller(omega, inlet, outlet, method);
   const state = result.invalid ? 'invalid' : result.head === undefined ? 'pending' : 'valid';
 
-  function station(title: string, sub: string, values: ImpellerStation, change: (value: ImpellerStation) => void) {
+  const inletMeridional = <QuantityField label="Meridiangeschwindigkeit cₘ₁" value={inlet.meridional} units={units.velocity}
+    onValue={(meridional) => setInlet({ ...inlet, meridional })} />;
+  const outletMeridional = <QuantityField label="Meridiangeschwindigkeit cₘ₂" value={outlet.meridional} units={units.velocity}
+    onValue={(meridional) => setOutlet({ ...outlet, meridional })} />;
+
+  function station(title: string, sub: string, values: ImpellerStation, change: (value: ImpellerStation) => void, meridional: typeof inletMeridional) {
     return <InputSection title={title}>
       <QuantityField label={'Laufraddurchmesser D' + sub} value={values.diameter} units={units.length} onValue={(diameter) => change({ ...values, diameter })} />
-      <QuantityField label={'Meridiangeschwindigkeit cₘ' + sub} value={values.meridional} units={units.velocity} onValue={(meridional) => change({ ...values, meridional })} />
+      {method !== 'components' && meridional}
       {method === 'components' ? <QuantityField label={'Tangentialgeschwindigkeit cᵤ' + sub} value={values.tangential} units={units.velocity} onValue={(tangential) => change({ ...values, tangential })} />
         : <QuantityField key={method} label={(method === 'alpha' ? 'Absolutwinkel α' : 'Relativwinkel β') + sub}
           value={values[method]} units={units.angle} onValue={(value) => change({ ...values, [method]: value })} />}
     </InputSection>;
   }
 
-  return <CalculationTemplate onReset={() => { setSpeed(undefined); setInlet({ tangential: 0 }); setOutlet({}); setMethod('components'); }}
-    visual={<TechnicalVisual id="triangles">
-      <div className="pump-fields">
-        {result.inlet.triangle && <VelocityTriangle title="Eintritt" data={result.inlet.triangle} />}
-        {result.outlet.triangle && <VelocityTriangle title="Austritt" data={result.outlet.triangle} />}
-      </div>
-      {!(result.inlet.triangle || result.outlet.triangle) && <p className="field-description">Die Dreiecke erscheinen, sobald die Geschwindigkeitskomponenten vollständig sind.</p>}
-      <p className="field-description">α wird von +u zu c gemessen. β wird von der Gegenrichtung zu u zu w gemessen. Farbfolge u, c, w: Orange, Blau, Grün.</p>
-    </TechnicalVisual>}
+  return <CalculationTemplate resultsBelowInputs onReset={() => { setSpeed(undefined); setInlet({ tangential: 0 }); setOutlet({}); setMethod('components'); }}
     inputs={<div className="pump-stack">
       <QuantityField label="Laufraddrehzahl n" value={omega} units={units.speed} onValue={(value) => setSpeed({ value })}
         description={speed === undefined && referenceSpeed !== undefined ? 'Aus der Drehzahlregelung übernommen · manuell änderbar.' : undefined} />
-      <SelectField label="Vorgabe der Strömungsrichtung" value={method} onChange={(event) => setMethod(event.currentTarget.value as TriangleMethod)}>
-        <option value="components">Tangentialkomponenten cᵤ</option><option value="alpha">Absolutwinkel α</option><option value="beta">Relativwinkel β</option>
-      </SelectField>
-      {station('Laufradeintritt', '₁', inlet, setInlet)}
-      {station('Laufradaustritt', '₂', outlet, setOutlet)}
+      <div className="pump-compact-fields">
+        {station('Laufradeintritt', '₁', inlet, setInlet, inletMeridional)}
+        {station('Laufradaustritt', '₂', outlet, setOutlet, outletMeridional)}
+      </div>
+      <details className="pump-disclosure"><summary>Ergänzungen zu Winkeln und Dreiecken</summary>
+        <div className="pump-stack">
+          <SelectField label="Vorgabe der Strömungsrichtung" value={method} onChange={(event) => setMethod(event.currentTarget.value as TriangleMethod)}>
+            <option value="components">Tangentialkomponenten cᵤ</option><option value="alpha">Absolutwinkel α</option><option value="beta">Relativwinkel β</option>
+          </SelectField>
+          {method === 'components' && <div className="pump-compact-fields">{inletMeridional}{outletMeridional}</div>}
+          <p className="field-description">α wird von +u zu c gemessen. β reicht von −u bis w.</p>
+        </div>
+      </details>
     </div>}
-    formulas={<PumpFormulas ids={['impeller', 'impeller-euler']} />}
+    formulas={<>
+      <TechnicalVisual id="triangles">
+        <div className="pump-triangles">
+          <VelocityTriangle title="Eintritt" data={result.inlet.triangle} entry />
+          <VelocityTriangle title="Austritt" data={result.outlet.triangle} />
+        </div>
+        {(!result.inlet.triangle || !result.outlet.triangle) && <p className="field-description">Dreiecke ohne Zahlenwerte sind schematisch.</p>}
+      </TechnicalVisual>
+      <PumpFormulas ids={['impeller', 'impeller-euler']} />
+    </>}
     results={<PumpValues state={state} values={[
       ['Theoretische Euler-Förderhöhe', result.head, 'm', true],
       ['Umfangsgeschwindigkeit u₁', result.inlet.forEuler?.rim, 'm/s'],

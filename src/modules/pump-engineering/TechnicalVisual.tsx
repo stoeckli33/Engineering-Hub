@@ -6,7 +6,7 @@ export const visualizations = {
   pipeOrder: { title: 'Rohrnetzskizze · Reihenfolge und Einbauten' },
   pipe: { title: 'Rohrabschnitt und Strömung' },
   fitting: { title: 'Verlustelement und Bezugsquerschnitt' },
-  waterfall: { title: 'Zusammensetzung der Förderhöhe' },
+  waterfall: { title: 'Zusammensetzung der Förderhöhe', initiallyOpen: false },
   profile: { title: 'Druck- und Energiehöhenverlauf' },
   performance: { title: 'Anlagen- und Pumpenkennlinien · Q-H' },
   affinity: { title: 'Drehzahlregelung · Q-H' },

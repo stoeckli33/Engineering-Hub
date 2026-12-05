@@ -3,6 +3,7 @@ import { CalculationStep } from '../../components/CalculationStep';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { FormulaPanel, type FormulaGroup } from '../../components/FormulaPanel';
 import { SelectField } from '../../components/FormFields';
+import { PipeSectionSketch } from './InstallationVisuals';
 import { localCalculations, localParameter, localSiUnit, solveLocal, type LocalTarget, type LocalValues } from './localHydraulics';
 import { PumpValues } from './PumpCalculationParts';
 import { QuantityField } from './QuantityField';
@@ -30,7 +31,7 @@ export function LocalCalculator() {
       <summary>Optionale Einzelberechnung für Rohr oder Einbau
         <span className="field-description pump-summary-description">Berechne eine einzelne Grösse mit separaten Eingabewerten für Rohr oder Einbau.</span>
       </summary>
-      <CalculationTemplate inputs={<>
+      <CalculationTemplate resultsBelowInputs visual={<PipeSectionSketch />} inputs={<>
         <SelectField label="Gesuchte lokale Grösse" value={target} onChange={(event) => setTarget(event.currentTarget.value as LocalTarget)}>
           {targets.map((key) => <option value={key} key={key}>{localCalculations[key].label}</option>)}
         </SelectField>
@@ -39,7 +40,7 @@ export function LocalCalculator() {
           return <QuantityField key={key} label={name + ' ' + symbol} units={units} value={values[key]} onValue={(value) => setValues({ ...values, [key]: value })} />;
         })}
       </>} onReset={() => { setValues({}); setTarget('velocity'); }}
-        formulas={<FormulaPanel title="Formeln und Beschreibung" groups={[{ id: target, title: definition.label,
+        formulas={<FormulaPanel compact title="Formeln und Beschreibung" groups={[{ id: target, title: definition.label,
           equations: [definition.formula], variables, explanation: target === 'zeta' ? 'Verwende die Geschwindigkeit am Bezugsquerschnitt des Einbaus.' : target === 'pressure' ? 'Verwende für beide Drücke denselben Druckbezug.' : undefined }]} />}
         results={<PumpValues values={[[definition.label, result.value, unit ?? '', true]]} />}
         status={<CalculationStatus state={result.value !== undefined ? 'valid' : result.invalid ? 'invalid' : 'pending'}>

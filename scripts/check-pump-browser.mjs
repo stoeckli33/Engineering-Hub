@@ -116,6 +116,38 @@ try {
   const state = (selector) => run('document.querySelector(' + JSON.stringify(selector + ' .calculation-status') + ').dataset.state');
   const options = (selector) => open(selector + ' .calculation-inputs details.pump-disclosure');
   const fieldVisible = (name, selector) => run('!qa.control(' + JSON.stringify(name) + ',' + JSON.stringify(selector) + ').closest("details:not([open])")');
+  const height = () => run("parseFloat(document.querySelector('.pump-target-result dd').textContent)");
+  const installation = () => run("document.querySelector('.pump-context-sketch').getAttribute('aria-label')");
+  const chooseInstallation = (name) => click(name, '.pump-installation-tabs');
+  const schematicMode = () => run("document.querySelector('.installation-svg').dataset.installationMode");
+  const schematicRoutes = () => run("[...document.querySelectorAll('.installation-svg [data-pipe-route]')].map(path => path.getAttribute('d'))");
+
+  const loop = 'Geschlossener Kreislauf';
+  const openTanks = 'Förderung in offenen Behältern';
+  const closedTanks = 'Förderung in geschlossenen Behältern';
+  assert.equal(await installation(), loop);
+  assert.equal(await schematicMode(), 'closed-loop');
+  const loopHead = await height();
+  await run("document.querySelector('[role=tab][aria-selected=true]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))");
+  await commit();
+  assert.equal(await installation(), openTanks);
+  assert.equal(await schematicMode(), 'open-tanks');
+  assert.equal(await run("document.activeElement.getAttribute('aria-selected')"), 'true');
+  const levelRoutes = await schematicRoutes();
+  await edit('Geodätische Höhe zₐ', '4', 'main');
+  assert.notDeepEqual(await schematicRoutes(), levelRoutes);
+  assert.ok((await schematicRoutes()).every((path) => /^[MHV0-9. e+\-]+$/.test(path)));
+  assert.equal(await height(), loopHead + 4);
+  assert.equal(await run("document.querySelector('[role=tabpanel]').textContent.includes('Statischer Druck pₐ')"), false);
+  await chooseInstallation(closedTanks);
+  assert.equal(await installation(), closedTanks);
+  assert.equal(await schematicMode(), 'closed-tanks');
+  await edit('Statischer Druck pₑ', '0', 'main');
+  await edit('Statischer Druck pₐ', '0.5', 'main');
+  assert.ok(Math.abs(await height() - (loopHead + 4 + 50_000 / (998.2 * 9.81))) < 0.015);
+  await chooseInstallation(loop);
+  assert.equal(await height(), loopHead);
+  console.log('Drei Anlagenarten, Tastaturbedienung und Umschalten der Rechenmodelle geprüft.');
 
   assert.equal(await run("document.querySelector('.pump-goal-sketch').getAttribute('aria-label')"), 'Erforderliche Förderhöhe Hₐ');
   await edit('Gesuchte Grösse', 'loss', 'main');
@@ -123,6 +155,17 @@ try {
   await edit('Gesuchte Grösse', 'head', 'main');
   assert.equal(await run("document.querySelector('#pump-betriebspunkt').open"), false);
   assert.equal(await run("document.querySelectorAll('[data-visual=performance] svg circle[data-series=soll]').length"), 1);
+  const performance = '[data-visual=performance]';
+  const lossCurve = `${performance} svg path[data-series=dynamicHead]`;
+  const lossSwitch = `${performance} label[data-series=dynamicHead] input`;
+  const toggleCurveOptions = () => run(`document.querySelector('${lossSwitch}').closest('details').querySelector('summary').click()`);
+  assert.equal(await run(`Boolean(document.querySelector('${lossCurve}'))`), false);
+  await toggleCurveOptions();
+  await run(`document.querySelector('${lossSwitch}').click()`);
+  await commit();
+  assert.equal(await run(`Boolean(document.querySelector('${lossCurve}'))`), true);
+  await run(`document.querySelector('${lossSwitch}').click()`);
+  await toggleCurveOptions();
   assert.equal(await run("document.querySelectorAll('.calculation-trace [data-cancelled=true]').length > 0"), true);
   await open('#pump-betriebspunkt');
   assert.equal(await run("document.querySelectorAll('#pump-betriebspunkt tbody tr').length"), 3);
@@ -181,23 +224,68 @@ try {
   assert.equal(await state('#pump-betriebspunkt'), 'valid');
   console.log('Datenübernahme, Dezimalkomma, Leistungsbilanz und lokales Zurücksetzen geprüft.');
 
-  await click('Abschnitt 1 bearbeiten', '[data-visual=pipeOrder]');
-  await edit('Anlagenseite', 'suction', 'main');
+  const pipeOrder = '[data-visual=pipeOrder]';
+  assert.equal(await run("document.querySelectorAll('.pipe-sketch [data-side]').length"), 2);
+  assert.equal(await run("Boolean(document.querySelector('.pipe-sketch [data-pump-position]'))"), true);
+  await click('Abschnitt 1 vor der Pumpe platzieren', pipeOrder);
+  assert.equal(await run("document.querySelectorAll('.pipe-sketch [data-side=suction] .pipe-sketch-segment').length"), 1);
+  await run(`(() => {
+    const transfer = new DataTransfer();
+    document.querySelector('.pipe-sketch [data-side=suction] li').dispatchEvent(new DragEvent('dragstart', { dataTransfer: transfer, bubbles: true }));
+    window.qa.pipeTransfer = transfer;
+  })()`);
+  await commit();
+  await run(`(() => {
+    const destination = document.querySelector('.pipe-sketch [data-side=discharge]');
+    destination.dispatchEvent(new DragEvent('dragover', { dataTransfer: qa.pipeTransfer, bubbles: true, cancelable: true }));
+    destination.dispatchEvent(new DragEvent('drop', { dataTransfer: qa.pipeTransfer, bubbles: true, cancelable: true }));
+  })()`);
+  await commit();
+  assert.equal(await run("document.querySelectorAll('.pipe-sketch [data-side=discharge] .pipe-sketch-segment').length"), 1);
+  await click('Abschnitt 1 vor der Pumpe platzieren', pipeOrder);
+  await click('Abschnitt 1 bearbeiten', pipeOrder);
   await edit('Bauteil aus dem Katalog', 'elbow-90', 'main');
   await click('Einbau hinzufügen', 'main');
   assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment li svg').length"), 1);
-  await click('Einbau entfernen', 'main');
-  assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment li').length"), 0);
+  assert.equal(await run("document.querySelectorAll('[data-schematic-side=suction] [data-schematic-fitting]').length"), 1);
   await click('Rohrabschnitt hinzufügen', 'main');
   assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment').length"), 2);
   assert.equal(await run("document.querySelectorAll('[data-schematic-pipe]').length"), 2);
   assert.equal(await state('main .tool-section[aria-labelledby$="-results"]'), 'pending');
+  await edit('Rohrleitungslänge L', '20', 'main');
+  await edit('Rohrinnendurchmesser D', '100', 'main');
+  const roughnessFeedback = () => run(`(() => {
+    const field = qa.control('Absolute Rohrrauheit k', 'main');
+    const message = document.getElementById(field.getAttribute('aria-describedby'));
+    const row = field.closest('.pump-field-row');
+    return { invalid: field.getAttribute('aria-invalid'),
+      wide: Boolean(message?.parentElement.matches('.pump-row-feedback') && row.contains(message) &&
+        message.getBoundingClientRect().width > field.getBoundingClientRect().width) };
+  })()`);
+  assert.deepEqual(await roughnessFeedback(), { invalid: 'true', wide: true });
+  await edit('Absolute Rohrrauheit k', '-1', 'main');
+  assert.deepEqual(await roughnessFeedback(), { invalid: 'true', wide: true });
+  await edit('Absolute Rohrrauheit k', '0', 'main');
+  assert.deepEqual(await roughnessFeedback(), { invalid: null, wide: false });
+  await run("[...document.querySelectorAll('main summary')].find((element) => element.textContent === 'Ergänzungen zum Rohrabschnitt').parentElement.open = true");
+  const formerRoutes = await schematicRoutes();
+  await edit('Geodätische Anfangshöhe', '2', 'main');
+  await edit('Geodätische Endhöhe', '5', 'main');
+  assert.notDeepEqual(await schematicRoutes(), formerRoutes);
+  await click('Abschnitt 1 bearbeiten', pipeOrder);
+  await run("[...document.querySelectorAll('main details')].find((item) => item.querySelector(':scope > summary')?.textContent.startsWith('Rohrbogen 90°')).open = true");
+  const destination = await run("qa.control('Einbau in Rohrabschnitt verschieben', 'main').options[1].value");
+  await edit('Einbau in Rohrabschnitt verschieben', destination, 'main');
+  assert.equal(await run("document.querySelectorAll('[data-schematic-side=discharge] [data-schematic-fitting]').length"), 1);
+  await click('Abschnitt 2 bearbeiten', pipeOrder);
   await click('Abschnitt entfernen', 'main');
   assert.equal(await run("document.querySelectorAll('[data-visual=pipeOrder] .pipe-sketch-segment').length"), 1);
   assert.equal(await run("document.querySelectorAll('[data-schematic-pipe]').length"), 1);
-  await edit('Anlagenart', 'open-path', 'main');
+  assert.equal(await run("document.querySelectorAll('[data-schematic-fitting]').length"), 0);
+  console.log('Pumpenposition, Rohrwege, Einbauwechsel und gruppierte Pflichtfeldmeldung geprüft.');
+  await chooseInstallation(openTanks);
   await edit('Geodätische Höhe zₐ', '0', 'main');
-  await run("[...document.querySelectorAll('main summary')].find((element) => element.textContent.startsWith('Pumpenaufstellung')).parentElement.open = true");
+  await run("[...document.querySelectorAll('main summary')].find((element) => element.textContent === 'Ergänzungen zur Pumpenaufstellung').parentElement.open = true");
   await edit('Höhe der Saugflanschmitte zₛ', '1', 'main');
   await open('#pump-npsh');
   assert.equal(await fieldVisible('Geodätische Eintrittshöhe zₑ', '#pump-npsh'), false);
@@ -220,9 +308,12 @@ try {
   console.log('Beide NPSH-Bezüge und Saugkennlinie geprüft.');
 
   await open('#pump-laufradhydraulik');
+  assert.equal(await run("document.querySelectorAll('#pump-laufradhydraulik svg[aria-label*=schematisches]').length"), 2);
+  assert.equal(await fieldVisible('Meridiangeschwindigkeit cₘ₁', '#pump-laufradhydraulik'), false);
   await edit('Laufraddrehzahl', '1500', '#pump-laufradhydraulik');
   await edit('Laufraddurchmesser D₁', '0.1', '#pump-laufradhydraulik');
   await edit('Laufraddurchmesser D₂', '0.2', '#pump-laufradhydraulik');
+  await options('#pump-laufradhydraulik');
   await edit('Meridiangeschwindigkeit cₘ₁', '3', '#pump-laufradhydraulik');
   await edit('Meridiangeschwindigkeit cₘ₂', '3', '#pump-laufradhydraulik');
   await edit('Tangentialgeschwindigkeit cᵤ₂', '6', '#pump-laufradhydraulik');
@@ -242,6 +333,15 @@ try {
       await commit();
       const layout = await run(`(() => {
         const calculator = document.querySelector('#pump-energie .calculation-grid');
+        const d = qa.control('Dichte ρ', '.pump-installation-fluid');
+        const v = qa.control('Dynamische Viskosität', '.pump-installation-fluid');
+        const density = d.getBoundingClientRect();
+        const viscosity = v.getBoundingClientRect();
+        const label = v.labels[0];
+        const unit = v.closest('.quantity-controls').querySelector('select');
+        const unitStyle = getComputedStyle(unit);
+        const canvas = document.createElement('canvas').getContext('2d');
+        canvas.font = unitStyle.font;
         return {
           viewport: window.innerWidth,
           pageWidth: document.documentElement.scrollWidth,
@@ -250,14 +350,21 @@ try {
             .map(element => [element.className, element.clientWidth, element.scrollWidth, element.textContent.slice(0, 100)]),
           columns: getComputedStyle(calculator).gridTemplateColumns.split(' ').length,
           formulas: document.querySelectorAll('#pump-energie math').length,
+          viscosityLines: label.clientHeight / parseFloat(getComputedStyle(label).lineHeight),
+          viscosityUnitFits: canvas.measureText(unit.selectedOptions[0].text).width + 16 +
+            parseFloat(unitStyle.paddingLeft) + parseFloat(unitStyle.paddingRight) <= unit.clientWidth,
+          fluidFieldsAligned: Math.abs(density.width - viscosity.width) < 2 && Math.abs(density.height - viscosity.height) < 1 &&
+            (Math.abs(density.top - viscosity.top) < 1 || density.bottom <= viscosity.top),
         };
       })()`);
       observations.push({ theme, width, ...layout });
     }
   }
-  for (const { theme, width, pageWidth, viewport, spills, columns } of observations) {
+  for (const { theme, width, pageWidth, viewport, spills, columns, viscosityLines, viscosityUnitFits, fluidFieldsAligned } of observations) {
     assert.ok(pageWidth <= viewport && spills.length === 0, JSON.stringify({ theme, width, pageWidth, spills }));
     if (width <= 390 || width >= 820) assert.equal(columns, width <= 390 ? 1 : 2, theme + ' · ' + width);
+    assert.ok(fluidFieldsAligned && viscosityLines <= 2.05 && viscosityUnitFits,
+      JSON.stringify({ theme, width, fluidFieldsAligned, viscosityLines, viscosityUnitFits }));
   }
   console.log('Formeln, Tabellen und Spaltenlayout in beiden Themes bei sieben Bildschirmbreiten geprüft.');
   assert.deepEqual(errors, []);

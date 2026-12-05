@@ -12,7 +12,6 @@ import { formatNumber as fmt, fromSI, units } from './units';
 
 const keys = Object.keys(curveSeries) as CurveKey[];
 const bounds = { left: 80, right: 740, top: 20, bottom: 325 };
-const defaults = ['head', 'staticHead', 'dynamicHead'] as CurveKey[];
 
 export interface PumpCurve {
   id: 'pump' | 'adjusted-pump' | 'affinity';
@@ -36,7 +35,7 @@ export function SystemChart({ project, parallel, pumps = [], markers, visual = '
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
   const [flowUnit, setFlowUnit] = useState(0);
-  const [hidden, setHidden] = useState<string[]>(keys.filter((key) => !defaults.includes(key)));
+  const [hidden, setHidden] = useState<string[]>(keys.filter((key) => key !== 'head'));
   const [ranges, setRanges] = useState<{ from?: number; to?: number; low?: number; high?: number }>({});
   const [cursor, setCursor] = useState<number>();
   const [started, setStarted] = useState(visual !== 'parallel');
@@ -64,6 +63,7 @@ export function SystemChart({ project, parallel, pumps = [], markers, visual = '
     });
   }, [project, parallel, from, to, isPressureTarget, started]);
   const available = keys.filter((key) => samples.some(({ values }) => values?.[key] !== undefined));
+  const extraSeries = available.filter((key) => key !== 'head');
   const visible = available.filter((key) => !hidden.includes(key));
   const visiblePumps = pumps.filter(({ id: key }) => !hidden.includes(key));
   const visibleMarkers = markerSets.filter(([key]) => !hidden.includes(key));
@@ -114,12 +114,11 @@ export function SystemChart({ project, parallel, pumps = [], markers, visual = '
       <div className="pump-stack">
         {isPressureTarget && !parallel && <p className="field-description">Für eine Anlagenkennlinie müssen Eintritts- und Austrittsdruck vorgegeben sein.</p>}
         {unmodelled && <p className="field-description">Direkt vorgegebene Verluste gelten am gewählten Anlagenpunkt. Für die Anlagenkennlinie wird ein strömungsabhängiges Widerstandsmodell benötigt.</p>}
-        {hasData && <p className="field-description">Die Kästchen steuern die Sichtbarkeit der Kurven und Betriebspunkte.</p>}
-        <div className="pump-actions">
-          {available.map((key) => <label className="curve-legend" key={key} data-series={key}><input type="checkbox" checked={visible.includes(key)} onChange={() => toggle(key)} />{curveSeries[key]}</label>)}
+        {hasData && <div className="pump-actions">
+          {available.includes('head') && <label className="curve-legend" data-series="head"><input type="checkbox" checked={visible.includes('head')} onChange={() => toggle('head')} />{curveSeries.head}</label>}
           {pumps.map(({ id, title }) => <label key={id} data-series={id} className="curve-legend"><input type="checkbox" checked={!hidden.includes(id)} onChange={() => toggle(id)} />{title}</label>)}
           {markerSets.map(([key]) => <label key={key} data-series={key} className="curve-legend"><input type="checkbox" checked={!hidden.includes(key)} onChange={() => toggle(key)} />{markerLabels[key]}</label>)}
-        </div>
+        </div>}
         {!validRange ? <p>Gib gültige Grenzen mit Minimum kleiner als Maximum ein. Leere Felder werden automatisch skaliert.</p> : !hasData ? <p>Im gewählten Bereich sind keine gültigen Kennlinienwerte verfügbar.</p> : (
           <>
             <svg className="pump-curve" ref={svg} viewBox="0 0 770 370" role="img" aria-label="Förderhöhe über Volumenstrom">
@@ -172,6 +171,11 @@ export function SystemChart({ project, parallel, pumps = [], markers, visual = '
             </details>}
           </>
         )}
+        {extraSeries.length > 0 && <details className="pump-disclosure"><summary>Ergänzungen zur Kennlinie</summary>
+          <div className="pump-actions">
+            {extraSeries.map((key) => <label className="curve-legend" key={key} data-series={key}><input type="checkbox" checked={visible.includes(key)} onChange={() => toggle(key)} />{curveSeries[key]}</label>)}
+          </div>
+        </details>}
         <details className="pump-disclosure"><summary>Diagrammbereich und Export</summary>
           <div className="pump-stack">
             <p className="field-description">Q-Minimum und Q-Maximum begrenzen den angezeigten Volumenstrom auf der waagrechten Achse. H-Minimum und H-Maximum begrenzen die Förderhöhe auf der senkrechten Achse. Leere Felder lassen das Diagramm automatisch skalieren.</p>

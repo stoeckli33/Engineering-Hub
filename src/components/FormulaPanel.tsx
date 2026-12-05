@@ -10,8 +10,8 @@ export interface FormulaGroup {
   explanation?: string;
 }
 
-export function FormulaPanel({ groups, active = [], title = 'Formelsammlung' }: {
-  groups: readonly FormulaGroup[]; active?: readonly string[]; title?: string;
+export function FormulaPanel({ groups, active = [], title = 'Formelsammlung', compact = false }: {
+  groups: readonly FormulaGroup[]; active?: readonly string[]; title?: string; compact?: boolean;
 }) {
   const variables = new Map<string, FormulaGroup['variables'][number]>();
   for (const group of groups) {
@@ -20,6 +20,11 @@ export function FormulaPanel({ groups, active = [], title = 'Formelsammlung' }: 
       if (!variables.has(key)) variables.set(key, variable);
     }
   }
+  const legend = variables.size > 0 && <dl className="formula-variables">
+    {[...variables].map(([key, [symbol, meaning, unit]]) => (
+      <div key={key}><dt>{symbol}</dt><dd>{meaning}</dd><dd className="formula-unit">{unit}</dd></div>
+    ))}
+  </dl>;
   return (
     <section className="formula-panel" aria-label={title}>
       <h4 className="formula-panel-title">{title}</h4>
@@ -44,14 +49,9 @@ export function FormulaPanel({ groups, active = [], title = 'Formelsammlung' }: 
           {group.note && <p>{group.note}</p>}
         </section>
       ))}
-      {variables.size > 0 && <div>
-        <h5>Formelzeichen und SI-Einheiten</h5>
-        <dl className="formula-variables">
-          {[...variables].map(([key, [symbol, meaning, unit]]) => (
-            <div key={key}><dt>{symbol}</dt><dd>{meaning}</dd><dd className="formula-unit">{unit}</dd></div>
-          ))}
-        </dl>
-      </div>}
+      {legend && (compact
+        ? <details className="formula-legend"><summary>Formelzeichen und Einheiten</summary>{legend}</details>
+        : <div><h5>Formelzeichen und SI-Einheiten</h5>{legend}</div>)}
     </section>
   );
 }

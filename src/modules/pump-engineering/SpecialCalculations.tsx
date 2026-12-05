@@ -4,7 +4,7 @@ import { SelectField } from '../../components/FormFields';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { CalculationStep } from '../../components/CalculationStep';
 import { calculateSystem, type SystemResult } from './hydraulics';
-import { FittingShape, FlowArrow } from './HydraulicSymbols';
+import { FittingShape, FlowArrow, PumpSymbol } from './HydraulicSymbols';
 import { PressureProfile } from './InstallationVisuals';
 import type { HydraulicProject } from './model';
 import type { OperatingPoints, PumpPoint } from './pumpCharacteristics';
@@ -26,7 +26,7 @@ function useFields() {
     const known = definitions.filter(([, , , fallback]) => fallback !== undefined);
     return <>
       {missing.map((entry) => field(...entry))}
-      {known.length > 0 && <details className="pump-disclosure"><summary>Übernommene Werte</summary>
+      {known.length > 0 && <details className="pump-disclosure"><summary>Ergänzungen · Übernommene Werte</summary>
         <div className="pump-stack">{known.map((entry) => field(...entry))}</div>
       </details>}
     </>;
@@ -42,7 +42,21 @@ export function PumpConfiguration() {
   const invalid = [left, right].some((number) => number !== undefined && (!finite(number) || number < 0));
   const total = !invalid && finite(left) && finite(right) && finite(left + right) ? left + right : undefined;
   const state = invalid ? 'invalid' : total === undefined ? 'pending' : 'valid';
-  return <CalculationTemplate onReset={() => { reset(); setParallel(false); }} inputs={<>
+  return <CalculationTemplate resultsBelowInputs onReset={() => { reset(); setParallel(false); }} visual={
+    <svg className="technical-svg pump-goal-sketch" viewBox="0 0 288 122" role="img"
+      aria-label={parallel ? 'Zwei Pumpen in Parallelschaltung' : 'Zwei Pumpen in Serie'}>
+      {parallel ? <>
+        <path d="M17 61h47V32h65m34 0h61v58h-61m-34 0H64V61m160 0h46" />
+        <PumpSymbol x={146} y={32} /><PumpSymbol x={146} y={90} />
+        <FlowArrow x={91} y={32} /><FlowArrow x={91} y={90} />
+        <text x="174" y="23">Q₁</text><text x="174" y="81">Q₂</text>
+      </> : <>
+        <path d="M17 61h62m34 0h60m34 0h62" />
+        <PumpSymbol x={96} y={61} /><PumpSymbol x={190} y={61} />
+        <FlowArrow x={124} y={61} /><text x="88" y="33">H₁</text><text x="182" y="33">H₂</text>
+      </>}
+    </svg>
+  } inputs={<>
     <SelectField label="Pumpenschaltung" value={parallel ? 'parallel' : 'series'} onChange={(event) => setParallel(event.currentTarget.value === 'parallel')}>
       <option value="series">Serie bei gleichem Volumenstrom</option><option value="parallel">Parallel bei gleicher Förderhöhe</option>
     </SelectField>
@@ -119,7 +133,13 @@ export function PressurePanel({ project, result }: ProjectContext) {
     || (atmosphere !== undefined && (!finite(atmosphere) || atmosphere <= 0)) || (!inverse && finite(p) && p < 0)
     || (pressure?.absolute ?? 0) < 0;
   const state = invalid ? 'invalid' : pressure ? 'valid' : 'pending';
-  return <CalculationTemplate onReset={() => { reset(); setInverse(false); }} resultsBelowInputs inputs={<>
+  return <CalculationTemplate onReset={() => { reset(); setInverse(false); }} resultsBelowInputs visual={
+    <svg className="technical-svg pump-goal-sketch" viewBox="0 0 270 82" role="img" aria-label="Messstelle mit Druck, Geschwindigkeit und Bezugshöhe">
+      <path d="M28 39h214M28 52h214m-154-13V21h30" /><circle cx="126" cy="21" r="8" />
+      <path className="tech-unknown" d="M28 74h214" /><path d="M197 52v22m-3-18 3-4 3 4m-6 14 3 4 3-4" />
+      <FlowArrow x={40} y={46} /><text x="142" y="24">p</text><text x="72" y="46">v</text><text x="207" y="67">z</text>
+    </svg>
+  } inputs={<>
     <SelectField label="Gesuchte Druckgrösse" value={inverse ? 'pressure' : 'head'} onChange={(event) => setInverse(event.currentTarget.value === 'pressure')}>
       <option value="head">Totalenergiehöhe aus Absolutdruck</option><option value="pressure">Statischer Druck aus Totalenergiehöhe</option>
     </SelectField>
@@ -154,7 +174,13 @@ export function ViscosityPanel({ project }: ProjectContext) {
   const comparison = finite(viscosity) && viscosity > 0 && auto
     ? calculateSystem({ ...baseline, fluid: { ...project.fluid, viscosity, viscosityKind: 'kinematic' } }).result : undefined;
   const state = viscosity !== undefined && (!finite(viscosity) || viscosity <= 0) ? 'invalid' : comparison ? 'valid' : 'pending';
-  return <CalculationTemplate onReset={reset} resultsBelowInputs inputs={field('nu', 'Vergleichswert kinematische Viskosität ν', units.kinematicViscosity)}
+  return <CalculationTemplate onReset={reset} resultsBelowInputs visual={
+    <svg className="technical-svg pump-goal-sketch" viewBox="0 0 270 78" role="img" aria-label="Viskosität und Reibung in einer Rohrleitung">
+      <path d="M21 17h225M21 61h225M66 17Q198 39 66 61" />
+      <FlowArrow x={66} y={28} /><FlowArrow x={86} y={39} /><FlowArrow x={66} y={50} />
+      <text x="172" y="44">ν · λ · Hᵥ</text>
+    </svg>
+  } inputs={field('nu', 'Vergleichswert kinematische Viskosität ν', units.kinematicViscosity)}
       formulas={<PumpFormulas ids={['viscosity', 'friction']} />}
       results={<PumpValues state={state} values={[
         ['Gesamtverluste bei aktuellem Medium', current?.lossHead, 'm'],

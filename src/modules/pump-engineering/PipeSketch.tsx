@@ -1,16 +1,12 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
-import { FittingSymbol } from './HydraulicSymbols';
+import { FittingSymbol, PumpSymbol } from './HydraulicSymbols';
 import type { SystemResult } from './hydraulics';
-import type { Boundary, HydraulicProject, PipeSegment } from './model';
+import type { HydraulicProject, PipeSegment } from './model';
 import { finite } from './specialHydraulics';
 import { TechnicalVisual } from './TechnicalVisual';
 import { formatNumber } from './units';
-
-const boundaryNames: Record<Boundary['kind'], string> = {
-  'open-tank': 'Offener Behälter', 'closed-tank': 'Druckbehälter',
-  'pipe-section': 'Rohrquerschnitt', 'free-jet': 'Freier Strahl',
-};
+import './pipe-layout.css';
 
 export function PipeSketch({ project, result, onMove, onEdit }: {
   project: HydraulicProject;
@@ -18,10 +14,20 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
   onMove: (id: string, side: PipeSegment['side'], before?: string) => void;
   onEdit: (id: string) => void;
 }) {
-  const { pipes, layout, inlet, outlet, resistance } = project;
-  const loop = layout === 'closed-loop';
+  const { pipes, resistance } = project;
   const [dragging, setDragging] = useState<string>();
   const [target, setTarget] = useState<string>();
+  const sketch = useRef<HTMLDivElement>(null);
+  const focusAfterMove = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    const id = focusAfterMove.current;
+    if (!id || !sketch.current) return;
+
+    const buttons = sketch.current.querySelectorAll<HTMLButtonElement>('button[data-pipe-move]');
+    [...buttons].find((button) => button.dataset.pipeMove === id)?.focus();
+    focusAfterMove.current = undefined;
+  }, [pipes]);
 
   function dropArea(key: string, suction: boolean, before?: string) {
     return {
@@ -46,13 +52,14 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
   }
 
   function lane(suction: boolean) {
-    const label = suction ? 'Vor der Pumpe · Saugseite' : 'Nach der Pumpe · Druckseite';
+    const side = suction ? 'suction' : 'discharge';
+    const label = suction ? 'Vor der Pumpe' : 'Nach der Pumpe';
+    const destination = suction ? 'nach der Pumpe' : 'vor der Pumpe';
     const sections = pipes.filter((pipe) => (pipe.side === 'suction') === suction);
     return (
-      <div className="pipe-sketch-lane" data-side={suction ? 'suction' : 'discharge'} {...dropArea(label, suction)}>
-        <strong>{label}</strong>
-        {sections.length === 0 && <p className="field-description">Hierher ziehen, um einen Abschnitt einzufügen.</p>}
-        <ol className="pipe-sketch-path" aria-label={label}>{sections.map((pipe) => {
+      <div className="pipe-sketch-lane" data-side={side} role="group" aria-label={label} {...dropArea(side, suction)}>
+        {!sections.length && <p className="field-description pipe-sketch-empty">{dragging ? 'Abschnitt hier ablegen' : 'Kein Abschnitt'}</p>}
+        {sections.length > 0 && <ol className="pipe-sketch-path" aria-label={label}>{sections.map((pipe) => {
           const index = pipes.indexOf(pipe);
           const lumped = pipe.enabled && suction && resistance.suctionPercent !== undefined;
           const data = result?.pipes.find(({ id }) => id === pipe.id);
@@ -75,25 +82,37 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
                   {item.enabled && finite(zeta) ? ' · ζ ' + formatNumber(zeta) : ''}{item.enabled ? '' : ' (deaktiviert)'}</span>
               </li>;
             })}</ul>}
-            <Button variant="secondary" onClick={() => onEdit(pipe.id)} aria-label={`Abschnitt ${index + 1} bearbeiten`}>Bearbeiten</Button>
+            <div className="pump-actions pipe-sketch-actions">
+              <Button variant="secondary" onClick={() => onEdit(pipe.id)} aria-label={`Abschnitt ${index + 1} bearbeiten`}>Bearbeiten</Button>
+              <Button variant="secondary" data-pipe-move={pipe.id} aria-label={`Abschnitt ${index + 1} ${destination} platzieren`}
+                onClick={() => { focusAfterMove.current = pipe.id; onMove(pipe.id, suction ? 'discharge' : 'suction'); }}>
+                {suction ? 'Nach Pumpe' : 'Vor Pumpe'}
+              </Button>
+            </div>
           </li>;
-        })}</ol>
-        {dragging && sections.length > 0 && <div className="pipe-sketch-end" {...dropArea(`${label}-end`, suction)}>Am Ende einfügen</div>}
+        })}</ol>}
+        {dragging && sections.length > 0 && <div className="pipe-sketch-end" {...dropArea(`${side}-end`, suction)}>Am Ende einfügen</div>}
       </div>
     );
   }
 
   return (
     <TechnicalVisual id="pipeOrder">
-      <div className="pipe-sketch">
-      <p className="field-description">Anlagenseite und Rohrhöhen lassen sich unter «Bearbeiten» ändern.</p>
-      <div className="pipe-sketch-flow">
-        <div className="pipe-sketch-node">{loop ? 'Beginn Kreislauf' : `Eintritt · ${boundaryNames[inlet.kind]}`}</div>
-        {lane(true)}
-        <div className="pipe-sketch-node"><span aria-hidden="true">◉</span> Pumpe</div>
-        {lane(false)}
-        <div className="pipe-sketch-node">{loop ? '↻ Zurück zum Anfang' : `Austritt · ${boundaryNames[outlet.kind]}`}</div>
-      </div>
+      <div className="pipe-sketch" ref={sketch}
+        onDragLeave={(event) => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setTarget(undefined);
+        }}>
+        <p className="field-description">{pipes.length ? 'Verschiebe Abschnitte samt Einbauten per Ziehen oder über die Schaltfläche.' : 'Rohrabschnitte lassen sich vor und nach der Pumpe einsetzen.'}</p>
+        <div className="pipe-sketch-flow">
+          {lane(true)}
+          <div className="pipe-sketch-pump" data-pump-position>
+            <svg viewBox="0 0 56 45" className="technical-svg" aria-hidden="true">
+              <path d="M0 19H11M45 19H56" /><PumpSymbol x={28} y={19} />
+            </svg>
+            <strong>Pumpe</strong>
+          </div>
+          {lane(false)}
+        </div>
       </div>
     </TechnicalVisual>
   );

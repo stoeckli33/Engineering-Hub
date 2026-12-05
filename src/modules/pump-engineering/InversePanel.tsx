@@ -4,6 +4,7 @@ import { CalculationStep } from '../../components/CalculationStep';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputSection, SelectField } from '../../components/FormFields';
 import { solveInverse } from './inverse';
+import { CalculationTargetSketch, PipeSectionSketch } from './InstallationVisuals';
 import type { HydraulicProject } from './model';
 import { PumpFormulas, PumpValues } from './PumpCalculationParts';
 import { QuantityField } from './QuantityField';
@@ -23,9 +24,8 @@ export function InversePanel({ project, onChange }: { project: HydraulicProject;
   return (
     <details className="pump-disclosure" onToggle={(event) => setActive(event.currentTarget.open)}>
       <summary>Optional · Volumenstrom, Durchmesser oder Rauheit aus Förderhöhe</summary>
-      <CalculationTemplate inputs={<>
-        <p className="field-description">Beispiel: Eine Pumpe liefert 10 m Förderhöhe. Diese Rechnung sucht den Volumenstrom, bei dem die modellierte Anlage 10 m benötigt. Du kannst stattdessen den Durchmesser oder die Rauheit eines Abschnitts suchen. Das Projekt übernimmt das Ergebnis erst auf deine Bestätigung.</p>
-        <InputSection title="Förderhöhe und Suchbereich" description="Minimum und Maximum geben vor, in welchem Bereich nach dem passenden Wert gesucht wird. Für reine Schwerkraftförderung kann die Pumpenförderhöhe 0 m sein.">
+      <CalculationTemplate resultsBelowInputs visual={pipeId ? <PipeSectionSketch /> : <CalculationTargetSketch target="head" />} inputs={<>
+        <InputSection title="Förderhöhe und Suchbereich" description="Bei Schwerkraftförderung kann die Zielhöhe 0 m sein.">
           <SelectField label="Gesuchte Grösse aus Förderhöhe" value={target} onChange={(event) => { setTarget(event.currentTarget.value); setOptions({ head: options.head }); }}>
             <option value="">Volumenstrom Q</option>
             {project.resistance.mode === 'sections' && project.pipes.filter((pipe) => pipe.enabled).flatMap((pipe) => [

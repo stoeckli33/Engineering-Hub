@@ -82,7 +82,7 @@ export function PowerPanel({ project, sources }: { project: HydraulicProject; so
     </SelectField>
     {parameters.filter(({ missing }) => missing).map(({ control }) => control)}
     {source !== 'manual' && <p className="field-description">{sourceLabels[source]} · vorhandene Werte werden übernommen.</p>}
-    <details className="pump-disclosure"><summary>Berechnungsoptionen und übernommene Werte</summary>
+    <details className="pump-disclosure"><summary>Ergänzungen und übernommene Werte</summary>
       <div className="pump-stack">
     <PointSourceField sources={sources} value={source} hasProjectFlow={project.flow !== undefined} onChange={(value) => { setSource(value); edits.reset(); }} />
     {target !== 'hydraulic' && <SelectField label="Eingabe der hydraulischen Leistung" value={direct ? 'direct' : 'energy'} onChange={(event) => setDirect(event.currentTarget.value === 'direct')}>

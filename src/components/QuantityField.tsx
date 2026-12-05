@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { InputField, SelectField } from './FormFields';
 import { formatNumber, fromSI, parseDecimal, toSI, type Unit } from '../lib/quantity';
 import { useValidationFields } from './validationFields';
@@ -11,10 +11,15 @@ interface QuantityFieldProps {
   description?: string;
   field?: string;
   parse?: typeof parseDecimal;
+  feedbackId?: string;
+  wideFeedback?: boolean;
+  showFixedUnit?: boolean;
 }
 
-export function QuantityField({ label, value, onValue, units = [], description, field, parse = parseDecimal }: QuantityFieldProps) {
+export function QuantityField({ label, value, onValue, units = [], description, field, parse = parseDecimal,
+  feedbackId, wideFeedback, showFixedUnit }: QuantityFieldProps) {
   const validation = useValidationFields();
+  const id = useId();
   const [unitLabel, setUnitLabel] = useState(units[0]?.label);
   const [draft, setDraft] = useState<{ unit: string | undefined; value: number | undefined; text: string }>();
   const [editing, setEditing] = useState(false);
@@ -24,14 +29,22 @@ export function QuantityField({ label, value, onValue, units = [], description, 
   const currentDraft = draft && Object.is(draft.value, value) && draft.unit === unit?.label ? draft : undefined;
   const editableText = currentDraft?.text ?? (displayValue === undefined ? '' : String(displayValue));
   const text = editing || invalid ? editableText : displayValue === undefined ? '' : formatNumber(displayValue);
+  const error = invalid ? 'Gib eine gültige Zahl ein.' : field ? validation.error(field) : undefined;
+  const fixedUnit = showFixedUnit && units.length === 1;
+  const hasUnitColumn = fixedUnit || units.length > 1;
+  const spansQuantity = wideFeedback && hasUnitColumn;
+  const descriptionId = spansQuantity && description ? `${id}-hint` : undefined;
+  const errorId = feedbackId ?? (spansQuantity && error ? `${id}-issue` : undefined);
 
   const input = (
     <InputField
-      label={units.length === 1 ? `${label} (${unit?.label})` : label}
-      description={description}
+      label={units.length === 1 && !fixedUnit ? `${label} (${unit?.label})` : label}
+      description={spansQuantity ? undefined : description}
       inputMode="decimal"
       value={text}
-      error={invalid ? 'Gib eine gültige Zahl ein.' : field ? validation.error(field) : undefined}
+      error={errorId ? undefined : error}
+      aria-invalid={error || feedbackId ? true : undefined}
+      aria-describedby={[descriptionId, errorId, fixedUnit ? `${id}-unit` : undefined].filter(Boolean).join(' ') || undefined}
       onFocus={() => setEditing(true)}
       onBlur={() => {
         setEditing(false);
@@ -47,12 +60,15 @@ export function QuantityField({ label, value, onValue, units = [], description, 
     />
   );
 
-  if (units.length < 2) return input;
+  if (!hasUnitColumn) return input;
 
   return (
     <div className="quantity-controls">
       {input}
-      <SelectField
+      {fixedUnit ? <div className="select-field fixed-quantity-unit">
+        <span className="field-label">Einheit</span>
+        <span className="field-control" id={`${id}-unit`}>{unit?.label}</span>
+      </div> : <SelectField
         label="Einheit"
         aria-label={`Einheit für ${label}`}
         value={unit?.label}
@@ -63,7 +79,9 @@ export function QuantityField({ label, value, onValue, units = [], description, 
         }}
       >
         {units.map(({ label: option }) => <option key={option}>{option}</option>)}
-      </SelectField>
+      </SelectField>}
+      {descriptionId && <div className="field-description" id={descriptionId}>{description}</div>}
+      {errorId && !feedbackId && <div className="field-error" id={errorId}>{error}</div>}
     </div>
   );
 }

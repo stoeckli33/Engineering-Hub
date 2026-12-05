@@ -1,6 +1,6 @@
 # Erweiterung des Pumpentools
 
-**Verfahrenstechnik** öffnet direkt die Übersicht **Fluidmechanik** mit Projektübersicht und Anlagenberechnung. Die optionale **Pumpenkennlinie** steht direkt unter den Eingaben. **Weitere Berechnungen** enthält die Geschwindigkeitsdreiecke, die Leistungsberechnung und die beiden NPSH-Bezüge. Leistung und NPSH übernehmen verfügbare Projektwerte. Alternative Quellen und manuelle Änderungen stehen unter **Berechnungsoptionen und übernommene Werte**. [Anlagenberechnung](../src/modules/pump-engineering/SystemPage.tsx)
+**Verfahrenstechnik** öffnet direkt die Übersicht **Fluidmechanik** mit Projektübersicht und Anlagenberechnung. Die drei Tabs bestimmen die Rechenart. Im geschlossenen Kreislauf deckt die Pumpe die Umlaufverluste. Bei offenen Behältern wirken die Spiegelhöhen, bei geschlossenen Behältern zusätzlich die eingegebenen Drücke. Die Schnittzeichnung und die Eingaben folgen dieser Auswahl. Abweichende Bilanzgrenzen, Stoffwerte und Aufstellhöhen sind unter **Ergänzungen** zugänglich. Die optionale **Pumpenkennlinie** steht direkt unter den Eingaben. **Weitere Berechnungen** enthält unter anderem die Geschwindigkeitsdreiecke, die Leistungsberechnung und die beiden NPSH-Bezüge. [Anlagenberechnung](../src/modules/pump-engineering/SystemPage.tsx)
 
 ## Berechnungen und Daten
 

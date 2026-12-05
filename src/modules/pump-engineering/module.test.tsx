@@ -2,9 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../app/App';
+import { calculateSystem } from './hydraulics';
+import { changeInstallationMode, installationMode, targetIsAvailable } from './installationMode';
 import { solveLocal } from './localHydraulics';
 import { pumpEngineeringPath, projectOverviewPath, systemCalculationPath } from './paths';
 import { pumpTopics } from './topics';
+import { createExampleProject } from './project';
 
 function renderRoute(path: string) {
   return renderToStaticMarkup(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
@@ -34,6 +37,8 @@ describe('Pump Engineering navigation and default project', () => {
     expect(goal).toBeGreaterThan(calculator.indexOf('>Projektname</label>'));
     expect(goal).toBeLessThan(calculator.indexOf('>Gegebene Eingabeparameter</summary>'));
     expect(calculator).toContain('>Fördermedium mit Feststoffgehalt</summary>');
+    expect(calculator.match(/role="tab"/g)).toHaveLength(3);
+    expect(calculator).toContain('schematisches Geschwindigkeitsdreieck');
     expect(calculator).toContain('Rohrnetzskizze');
     expect(calculator).toContain('pump-target-result');
     expect(calculator).toContain('>Zusätzliche Ergebnisse</summary>');
@@ -51,6 +56,37 @@ describe('Pump Engineering navigation and default project', () => {
     expect(calculator).not.toContain('Übungsaufgaben und Referenzberechnungen');
     expect(calculator).toContain('2.55');
     expect(project).toContain('2.55');
+  });
+});
+
+describe('installation modes', () => {
+  it('calculates loop losses, elevation for open tanks, and pressure head for closed tanks', () => {
+    const example = createExampleProject();
+    const project = {
+      ...example, fluid: { ...example.fluid, density: 1000 },
+      inlet: { ...example.inlet, pressure: 0 },
+      outlet: { ...example.outlet, elevation: 7, pressure: 49_050 },
+    };
+    const loop = calculateSystem(project).result!;
+    const open = changeInstallationMode(project, 'open-tanks');
+    const openResult = calculateSystem(open).result!;
+    const closed = changeInstallationMode(open, 'closed-tanks');
+    const closedResult = calculateSystem(closed).result!;
+    expect(installationMode(project)).toBe('closed-loop');
+    expect(openResult.head - loop.head).toBeCloseTo(7);
+    expect(closedResult.head - openResult.head).toBeCloseTo(5);
+    expect(closedResult.velocityHead).toBe(0);
+    expect(changeInstallationMode(closed, 'closed-loop').pipes).toBe(project.pipes);
+  });
+
+  it('makes pressure targets available only at suitable boundaries', () => {
+    const closed = changeInstallationMode(createExampleProject(), 'closed-tanks');
+    expect(targetIsAvailable(closed, 'outlet-pressure')).toBe(true);
+    const open = changeInstallationMode({ ...closed, target: 'outlet-pressure' }, 'open-tanks');
+    expect(open.target).toBe('head');
+    expect(targetIsAvailable(open, 'outlet-pressure')).toBe(false);
+    expect(changeInstallationMode({ ...closed, target: 'inlet-pressure' }, 'closed-loop').target).toBe('head');
+    expect(changeInstallationMode({ ...closed, target: 'loss' }, 'closed-loop').target).toBe('loss');
   });
 });
 

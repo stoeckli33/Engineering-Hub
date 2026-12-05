@@ -1,5 +1,6 @@
 export type BoundaryKind = 'open-tank' | 'closed-tank' | 'free-jet' | 'pipe-section';
 export type PressureReference = 'absolute' | 'gauge';
+export type VesselMode = 'open-tanks' | 'closed-tanks';
 
 export interface Boundary {
   kind: BoundaryKind;
@@ -68,6 +69,7 @@ export interface HydraulicProject {
   fluid: Fluid;
   flow?: number;
   layout: 'open-path' | 'closed-loop';
+  vesselMode?: VesselMode;
   inlet: Boundary;
   outlet: Boundary;
   loopReference?: boolean;

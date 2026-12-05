@@ -1,0 +1,64 @@
+.pipe-sketch {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.pipe-sketch .pipe-sketch-flow {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+}
+
+.pipe-sketch .pipe-sketch-lane {
+  min-block-size: 3.25rem;
+}
+
+.pipe-sketch .pipe-sketch-lane .pipe-sketch-path {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.pipe-sketch .pipe-sketch-empty, .pipe-sketch-pump {
+  text-align: center;
+}
+
+.pipe-sketch-pump {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  align-self: start;
+}
+
+.pipe-sketch-pump svg {
+  inline-size: 3rem;
+}
+
+.pipe-sketch .pipe-sketch-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.8rem), 1fr));
+  gap: var(--space-1);
+}
+
+.pipe-sketch-actions .button {
+  min-block-size: 2.5rem;
+  padding: var(--space-1);
+  font-size: 0.875em;
+}
+
+[data-visual='installation'] {
+  container-type: inline-size;
+}
+
+.technical-svg.installation-svg text {
+  font-size: 16px;
+}
+
+@container (max-width: 24rem) {
+  .pipe-sketch .pipe-sketch-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .technical-svg.installation-svg text {
+    font-size: 23px;
+  }
+}
