@@ -10,7 +10,7 @@ import { CabinetSettings } from './CabinetSettings';
 import { PlantDetails } from './PlantDetails';
 import { placementCapacity, plantLight, recordLux, type CabinetData, type Plant, type PlantDraft, type ShelfId } from './model';
 import { checkCabinet, parseCabinet, readCabinet, saveCabinet } from './persistence';
-import { LAMP_SOURCE, LIGHT_GUIDE, LOW_LIGHT_GUIDE, PROFILES, SHELF_LABELS } from './profiles';
+import { CABINET_SOURCE, LAMP_SOURCE, LIGHT_GUIDE, LOW_LIGHT_GUIDE, PROFILES, SHELF_LABELS } from './profiles';
 import './cabinet-page.css';
 
 interface Feedback { text: string; warning?: boolean }
@@ -23,6 +23,7 @@ export function CabinetPage({ tool }: ToolModuleProps) {
   const [pendingImport, setPendingImport] = useState<CabinetData>();
   const [mobile, setMobile] = useState(false);
   const scope = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const feedbackRegion = useRef<HTMLDivElement>(null);
   const importRequest = useRef(0);
   const selected = data.plants.find(({ id }) => id === selectedId);
@@ -82,15 +83,18 @@ export function CabinetPage({ tool }: ToolModuleProps) {
     }
   }
 
-  function movePlant(id: string, shelf: ShelfId) {
+  function movePlant(id: string, shelf: ShelfId, beforeId?: string) {
     const plant = data.plants.find((item) => item.id === id);
-    if (!plant || plant.shelf === shelf) return;
+    if (!plant) return;
     const { reason } = placementCapacity(data, shelf, plant.heightCm, id);
     if (reason) {
       showWarning(`${SHELF_LABELS[shelf]} · ${reason}`);
       return;
     }
-    commit({ ...data, plants: data.plants.map((item) => item.id === id ? { ...item, shelf } : item) }, `Etage gewechselt · ${SHELF_LABELS[shelf]}`);
+    const plants = data.plants.filter((item) => item.id !== id);
+    const before = plants.findIndex((item) => item.id === beforeId && item.shelf === shelf);
+    plants.splice(before < 0 ? plants.length : before, 0, { ...plant, shelf });
+    commit({ ...data, plants }, plant.shelf === shelf ? 'Reihenfolge gespeichert.' : `Etage gewechselt · ${SHELF_LABELS[shelf]}`);
   }
 
   function updatePlant(next: Plant) {
@@ -103,6 +107,13 @@ export function CabinetPage({ tool }: ToolModuleProps) {
       }
     }
     commit({ ...data, plants: data.plants.map((plant) => plant.id === next.id ? next : plant) });
+  }
+
+  function removePlant(id: string) {
+    if (commit({ ...data, plants: data.plants.filter((plant) => plant.id !== id) }, 'Pflanze aus der Vitrine entfernt.')) {
+      setSelectedId(undefined);
+      window.requestAnimationFrame(() => addButton.current?.focus());
+    }
   }
 
   function exportBackup() {
@@ -134,7 +145,7 @@ export function CabinetPage({ tool }: ToolModuleProps) {
   return <ToolPage title={tool.title} description={tool.description} className="plant-cabinet-page">
     <div className="cabinet-stack" inert={modalOpen}>
       <div className="cabinet-actions">
-        <Button aria-expanded={editor === 'add'} aria-controls="cabinet-add" onClick={() => openEditor('add')}>+ Pflanze hinzufügen</Button>
+        <Button ref={addButton} aria-expanded={editor === 'add'} aria-controls="cabinet-add" onClick={() => openEditor('add')}>+ Pflanze hinzufügen</Button>
         <Button variant="secondary" aria-expanded={editor === 'settings'} aria-controls="cabinet-settings" onClick={() => openEditor('settings')}>Vitrine einrichten</Button>
       </div>
       {editor === 'add' && <AddPlant data={data} onAdd={addPlant} onClose={() => setEditor(undefined)} />}
@@ -149,7 +160,7 @@ export function CabinetPage({ tool }: ToolModuleProps) {
       <div className="cabinet-scene" ref={scope} inert={modalOpen}>
         <Cabinet data={data} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setEditor(undefined); }} onMove={movePlant} />
       </div>
-      {selected && <PlantDetails key={selected.id} data={data} plant={selected} onUpdate={updatePlant} onMove={movePlant}
+      {selected && <PlantDetails key={selected.id} data={data} plant={selected} onUpdate={updatePlant} onMove={movePlant} onRemove={() => removePlant(selected.id)}
         onClose={() => { setSelectedId(undefined); focusPlant(selected.id); }} />}
     </div>
     <div className="cabinet-footer" inert={modalOpen}>
@@ -186,7 +197,8 @@ export function CabinetPage({ tool }: ToolModuleProps) {
             <li><a href={LIGHT_GUIDE}>University of Minnesota Extension · Licht für Zimmerpflanzen</a></li>
             <li><a href={LOW_LIGHT_GUIDE}>University of Florida Extension · Lichtkategorien</a></li>
             <li><a href={LAMP_SOURCE}>Secret Jardin · Cosmorrow-Datenblatt</a></li>
-            {Object.values(PROFILES).map(({ source }) => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}
+            <li><a href={CABINET_SOURCE}>IKEA · RUDSTA 80 × 37 × 120 cm</a></li>
+            {[...new Map(Object.values(PROFILES).map(({ source }) => [source.url, source])).values()].map((source) => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}
           </ul>
           <p>Die Herstellerdaten zeigen PPFD für definierte Testanordnungen. Für Luxschätzungen werden Messpunkte aus der eigenen Vitrine verwendet.</p>
         </div>

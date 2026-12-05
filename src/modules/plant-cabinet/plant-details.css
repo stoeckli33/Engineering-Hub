@@ -125,6 +125,15 @@
   color: var(--color-text-secondary);
   font-size: .875rem;
 }
+.cabinet-light-verdict { display: grid; gap: var(--space-1); margin-block: var(--space-2); }
+.cabinet-light-verdict[data-light-verdict='target'] strong { color: var(--color-success); }
+.cabinet-light-verdict:is([data-light-verdict='high'], [data-light-verdict='low']) strong { color: var(--color-error); }
+.cabinet-care { padding: var(--space-3); gap: var(--space-2); }
+.cabinet-care dl { display: grid; gap: var(--space-2); margin: 0; }
+.cabinet-care dl > div { display: grid; grid-template-columns: minmax(6rem, 29%) 1fr; gap: var(--space-2); }
+.cabinet-care dt { font-weight: 650; }
+.cabinet-care dd, .cabinet-care p { margin: 0; }
+.cabinet-removal .button { color: var(--color-error); }
 
 @media (max-width: 48rem) {
   .cabinet-plant-details {

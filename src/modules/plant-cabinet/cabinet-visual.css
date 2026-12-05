@@ -1,23 +1,71 @@
+.cabinet-furniture {
+  --cabinet-steel: #242828;
+  --cabinet-edge: #535956;
+  padding: var(--space-2) var(--space-2) 0;
+}
+
 .cabinet-frame {
   container-type: inline-size;
   display: grid;
   min-inline-size: 0;
   isolation: isolate;
-  border: 0.25rem solid var(--color-border-strong);
+  position: relative;
+  border: clamp(.4rem, 1.2vw, .85rem) solid var(--cabinet-steel);
+  border-block-width: clamp(.55rem, 1.4vw, 1rem);
   border-radius: var(--radius-small);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--color-reflection);
+  background: linear-gradient(90deg, #0005, transparent 16% 84%, #0005), var(--color-surface);
+  box-shadow: var(--shadow-card), 0 0 0 1px var(--cabinet-edge), inset 0 0 0 1px var(--color-reflection);
+}
+
+.cabinet-glass-front {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  pointer-events: none;
+}
+
+.cabinet-glass-front span {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--cabinet-edge) 66%, transparent);
+  background: linear-gradient(126deg, #fff0 11%, #ffffff0d 12%, #fff0 26%, #ffffff08 37%, #fff0 39%);
+  box-shadow: inset .14rem 0 .3rem #0003;
+}
+
+.cabinet-glass-front span::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 47%;
+  inset-inline-end: .18rem;
+  inline-size: clamp(.19rem, .65vw, .35rem);
+  block-size: 9%;
+  border-radius: var(--radius-small);
+  background: linear-gradient(90deg, #5f6562, var(--cabinet-steel) 68%);
+  box-shadow: 1px 1px 2px #0007;
+}
+
+.cabinet-glass-front span + span { border-inline-start: 2px solid color-mix(in srgb, var(--cabinet-steel) 78%, transparent); }
+.cabinet-glass-front span + span::after { inset-inline: .18rem auto; }
+.cabinet-legs { display: flex; justify-content: space-between; padding-inline: 4.5%; }
+.cabinet-legs span {
+  inline-size: clamp(.45rem, 1.16vw, .78rem);
+  block-size: clamp(1.65rem, 5vw, 3.4rem);
+  border-radius: 0 0 .15rem .15rem;
+  background: linear-gradient(90deg, var(--cabinet-edge), var(--cabinet-steel) 55%);
+  box-shadow: 1px 2px 2px #0005;
 }
 
 .cabinet-shelf {
   min-inline-size: 0;
   padding-inline: var(--space-2);
   border-inline: 1px solid var(--color-border);
-  background: linear-gradient(135deg, var(--color-reflection), transparent 42%), var(--color-background);
+  background: linear-gradient(180deg, #0002, transparent 55%);
 }
 
 .cabinet-shelf + .cabinet-shelf {
-  border-block-start: 0.25rem solid var(--color-border-strong);
+  border-block-start: .18rem solid color-mix(in srgb, var(--color-text-secondary) 48%, transparent);
+  box-shadow: inset 0 1px 0 var(--color-reflection);
 }
 
 .cabinet-shelf[data-drop-active='true'] {
@@ -53,7 +101,7 @@
 .cabinet-shelf-scene {
   position: relative;
   display: grid;
-  min-block-size: calc(clamp(5rem, 15cqi, 6.25rem) + var(--cabinet-shelf-ratio) * 1.75rem);
+  min-block-size: calc(clamp(5.3rem, 19cqi, 8.2rem) + var(--cabinet-shelf-ratio) * 1.75rem);
 }
 
 .cabinet-shelf-scene:has(.cabinet-plant)::before {
@@ -69,6 +117,7 @@
   position: absolute;
   border-radius: var(--radius-pill);
   block-size: 0.2rem;
+  inset-inline: 19%;
   background: #eef6ff;
   box-shadow: 0 0 2px 1px var(--color-border-strong), 0 0 14px 2px #a0d2ff80;
   transform: translateY(50%);
@@ -77,11 +126,13 @@
 .cabinet-shelf-plants {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 6.5rem));
+  grid-template-columns: repeat(var(--plant-count), minmax(0, 1fr));
+  inline-size: min(100%, max(10rem, calc(var(--plant-count) * 5.4rem)));
+  justify-self: center;
   justify-content: center;
   align-content: end;
   align-items: end;
-  gap: var(--space-1);
+  gap: 0;
   min-inline-size: 0;
 }
 
@@ -93,6 +144,7 @@
 }
 
 .cabinet-shelf .button.cabinet-plant {
+  position: relative;
   display: grid;
   min-inline-size: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -111,6 +163,7 @@
 
 .button.cabinet-plant:hover:not(:disabled),
 .button.cabinet-plant[aria-pressed='true'] {
+  z-index: 2;
   border-color: var(--color-accent-border);
   background: color-mix(in srgb, var(--color-accent-soft) 60%, transparent);
 }
@@ -133,11 +186,15 @@
 }
 
 .cabinet-plant .cabinet-botanical {
-  inline-size: calc(100% + var(--space-1));
+  inline-size: 140%;
   max-inline-size: none;
   block-size: clamp(4rem, 22cqi, 7.5rem);
   margin-block-end: calc(-1 * var(--space-1));
   pointer-events: none;
+}
+
+@container (max-width: 23rem) {
+  .cabinet-shelf-plants { grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.5rem), 1fr)); }
 }
 
 .cabinet-pot-shadow {

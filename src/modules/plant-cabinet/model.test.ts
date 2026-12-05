@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCabinet, evaluatePlacement, lightLayoutKey, placementCapacity, plantLight, recordLux,
+import { assessLight, createCabinet, evaluatePlacement, lightLayoutKey, placementCapacity, plantLight, recordLux,
   type CabinetData, type LightPoint, type Plant, type ShelfId } from './model';
 import { checkCabinet, parseCabinet, readCabinet, saveCabinet } from './persistence';
 import { PROFILES } from './profiles';
 
-const young: Plant = { id: 'monstera-young', species: 'monstera', stage: 'young', shelf: 'top', heightCm: 17, measurements: [] };
-const mature: Plant = { id: 'monstera-mature', species: 'monstera', stage: 'mature', shelf: 'bottom', heightCm: 46, measurements: [] };
+const young: Plant = { id: 'monstera-young', species: 'monstera', stage: 'young', shelf: 'top', heightCm: 12, measurements: [] };
+const mature: Plant = { id: 'monstera-mature', species: 'monstera', stage: 'mature', shelf: 'bottom', heightCm: 28, measurements: [] };
 
 function setCalibration(data: CabinetData, shelf: ShelfId, points: LightPoint[]) {
   data.shelves[shelf].calibration = { layoutKey: lightLayoutKey(data, shelf), points };
@@ -20,7 +20,7 @@ describe('Platzierung in der Vitrine', () => {
     const [minimum, maximum] = PROFILES.monstera.targetLux;
     const readings = [{ distanceCm: 10, lux: maximum }, { distanceCm: 30, lux: minimum }];
     setCalibration(data, 'top', readings);
-    setCalibration(data, 'middle', readings);
+    setCalibration(data, 'middle', readings.map(({ distanceCm, lux }) => ({ distanceCm: distanceCm + 32, lux })));
     expect(evaluatePlacement(data, young)).toMatchObject({ kind: 'auto', shelf: 'middle' });
     data.plants = [{ ...young, shelf: 'middle' }];
     expect(evaluatePlacement(data, young)).toMatchObject({ kind: 'auto', shelf: 'top' });
@@ -32,10 +32,10 @@ describe('Platzierung in der Vitrine', () => {
       kind: 'manual', options: [
         { shelf: 'top', status: 'unknown', reason: expect.stringContaining('Pflanzenhöhe') },
         { shelf: 'middle', status: 'unknown' },
-        { shelf: 'bottom', status: 'unknown', reason: expect.stringContaining('keine Lampe') },
+        { shelf: 'bottom', status: 'unknown', reason: expect.stringContaining('Pflanzenhöhe') },
       ],
     });
-    setCalibration(data, 'middle', [{ distanceCm: 25, lux: 0 }]);
+    setCalibration(data, 'middle', [{ distanceCm: 52, lux: 0 }]);
     expect(evaluatePlacement(data, young).options[1]).toMatchObject({ status: 'unfit', reason: expect.stringContaining('Geschätzt 0 lx') });
   });
 
@@ -43,10 +43,10 @@ describe('Platzierung in der Vitrine', () => {
     const data = createCabinet();
     data.shelves.bottom.capacity = 1;
     data.plants.push(mature);
-    expect(evaluatePlacement(data, { ...mature, heightCm: 43 })).toMatchObject({
+    expect(evaluatePlacement(data, { ...mature, heightCm: 33 })).toMatchObject({
       kind: 'none', options: [
-        { shelf: 'top', status: 'unfit', reason: expect.stringContaining('Fach') },
-        { shelf: 'middle', status: 'unfit', reason: expect.stringContaining('Lampenunterkante') },
+        { shelf: 'top', status: 'unfit', reason: expect.stringContaining('Lampenunterkante') },
+        { shelf: 'middle', status: 'unfit', reason: expect.stringContaining('Fach') },
         { shelf: 'bottom', status: 'unfit', reason: expect.stringContaining('Kein freier Stellplatz') },
       ],
     });
@@ -60,9 +60,9 @@ describe('Beleuchtungsstärke am Blatt', () => {
     const data = createCabinet();
     setCalibration(data, 'top', [{ distanceCm: 30, lux: 2000 }, { distanceCm: 10, lux: 6000 }]);
     expect(plantLight(data, young)).toMatchObject({ distanceCm: 20, lux: 4000, source: 'estimated' });
-    expect(plantLight(data, { ...young, heightCm: 32 })).toMatchObject({ distanceCm: 5, missing: expect.stringContaining('fehlt') });
-    expect(plantLight(data, { ...young, heightCm: 32 }).lux).toBeUndefined();
-    data.lamps['lamp-2'] = { shelf: 'top', heightCm: 32 };
+    expect(plantLight(data, { ...young, heightCm: 27 })).toMatchObject({ distanceCm: 5, missing: expect.stringContaining('fehlt') });
+    expect(plantLight(data, { ...young, heightCm: 27 }).lux).toBeUndefined();
+    data.lamps['lamp-1'].heightCm = 27;
     expect(plantLight(data, young)).toMatchObject({ distanceCm: 15, points: [] });
     expect(plantLight(data, young).lux).toBeUndefined();
   });
@@ -81,8 +81,15 @@ describe('Beleuchtungsstärke am Blatt', () => {
     const returned = { ...specimen, shelf: 'top' as const };
     expect(plantLight(data, returned).lux).toBe(5600);
     expect(plantLight(data, recordLux(data, returned, undefined)).lux).toBeUndefined();
-    data.lamps['lamp-1'].heightCm = 38;
+    data.lamps['lamp-1'].heightCm = 33;
     expect(plantLight(data, returned).lux).toBeUndefined();
+  });
+
+  it('berechnet den Abstand auch unter Glasböden und bewertet den Luxwert', () => {
+    const data = createCabinet();
+    expect(plantLight(data, mature).distanceCm).toBe(70);
+    expect([undefined, 100, 5000, 20000].map((lux) => assessLight(lux, PROFILES.monstera.targetLux)))
+      .toEqual(['unknown', 'low', 'target', 'high']);
   });
 });
 
@@ -121,5 +128,15 @@ describe('Vitrinendatei', () => {
     expect(() => checkCabinet({ ...data, lamps: { ...data.lamps, 'lamp-1': { shelf: 'top', heightCm: 50 } } })).toThrow('Lampenunterkante');
     setCalibration(data, 'top', [{ distanceCm: 15, lux: 3500 }, { distanceCm: 15, lux: 3400 }]);
     expect(() => checkCabinet(data)).toThrow('Doppelte Einträge');
+  });
+
+  it('übernimmt Pflanzen und historische Werte aus der bisherigen Vitrine mit zwei Lampen', () => {
+    const data = createCabinet();
+    const oldSite = JSON.stringify([JSON.stringify(['middle', 32, [['lamp-2', 30]]]), 12]);
+    const archived = { ...young, shelf: 'middle', notes: 'Altbestand', measurements: [{ siteKey: oldSite, lux: 3000 }] };
+    const restored = checkCabinet({ ...data, lamps: { ...data.lamps, 'lamp-2': { shelf: 'middle', heightCm: 30 } }, plants: [archived] });
+    expect(Object.keys(restored.lamps)).toEqual(['lamp-1']);
+    expect(restored.plants[0]).toMatchObject(archived);
+    expect(plantLight(restored, restored.plants[0]).lux).toBeUndefined();
   });
 });

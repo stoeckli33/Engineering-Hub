@@ -3,15 +3,15 @@ import { Link } from 'react-router';
 import type { CategoryEntry, RegistryEntry, ToolEntry } from '../app/toolRegistryTypes';
 import { StatusBadge } from './StatusBadge';
 
-export function CategoryCard({ entry }: { entry: CategoryEntry }) {
-  return <OverviewCard entry={entry} />;
+export function CategoryCard({ entry, heading }: { entry: CategoryEntry; heading?: 'h2' | 'h3' }) {
+  return <OverviewCard entry={entry} heading={heading} />;
 }
 
-export function ToolCard({ entry }: { entry: ToolEntry }) {
-  return <OverviewCard entry={entry} />;
+export function ToolCard({ entry, heading }: { entry: ToolEntry; heading?: 'h2' | 'h3' }) {
+  return <OverviewCard entry={entry} heading={heading} />;
 }
 
-function OverviewCard({ entry }: { entry: RegistryEntry }) {
+function OverviewCard({ entry, heading: Title = 'h2' }: { entry: RegistryEntry; heading?: 'h2' | 'h3' }) {
   const cardId = useId();
   const className = entry.kind === 'tool' ? 'overview-card is-tool' : 'overview-card';
   const titleId = `${cardId}-title`;
@@ -32,7 +32,7 @@ function OverviewCard({ entry }: { entry: RegistryEntry }) {
         </span>
       )}
       <div className="card-content">
-        <h2 className="card-title" id={titleId}>{entry.title}</h2>
+        <Title className="card-title" id={titleId}>{entry.title}</Title>
         {entry.description && <p className="card-description" id={descriptionId}>{entry.description}</p>}
         {entry.status && <span className="visually-hidden" id={statusId}><StatusBadge status={entry.status} /></span>}
       </div>

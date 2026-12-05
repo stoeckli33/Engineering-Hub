@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { RegistryEntry } from '../app/toolRegistryTypes';
+import type { CategoryEntry, RegistryEntry } from '../app/toolRegistryTypes';
 import { Button } from '../components/Button';
 import { CategoryCard, ToolCard } from '../components/Cards';
 import { PageHeading } from '../components/PageLayout';
@@ -14,20 +14,20 @@ interface OverviewPageProps {
   entries: readonly RegistryEntry[];
   emptyMessage?: ReactNode;
   children?: ReactNode;
+  groups?: CategoryEntry['overviewGroups'];
 }
 
-function renderCard(entry: RegistryEntry) {
-  return entry.kind === 'category' ? <CategoryCard entry={entry} /> : <ToolCard entry={entry} />;
+function renderCard(entry: RegistryEntry, heading: 'h2' | 'h3') {
+  return entry.kind === 'category' ? <CategoryCard entry={entry} heading={heading} /> : <ToolCard entry={entry} heading={heading} />;
 }
 
-export function OverviewPage({
+function OverviewGrid({
   overviewId,
-  title,
-  description,
   entries,
   emptyMessage = 'Für diese Übersicht sind noch keine Einträge verfügbar.',
-  children,
-}: OverviewPageProps) {
+  showReset,
+  heading = 'h2',
+}: Pick<OverviewPageProps, 'overviewId' | 'entries' | 'emptyMessage'> & { showReset?: boolean; heading?: 'h2' | 'h3' }) {
   const grid = useRef<HTMLUListElement>(null);
   const previous = useRef(new Map<HTMLElement, { x: number; y: number }>());
   const focusEntry = useRef<string | undefined>(undefined);
@@ -108,9 +108,8 @@ export function OverviewPage({
 
   return (
     <>
-      <PageHeading title={title} description={description} variant="overview" />
       {sortable && <div className="overview-order-controls">
-        {customized && <Button variant="secondary" disabled={!!preview} onClick={() => {
+        {showReset && customized && <Button variant="secondary" disabled={!!preview} onClick={() => {
           capturePositions();
           save([]);
           setAnnouncement('Standardreihenfolge wiederhergestellt.');
@@ -122,7 +121,7 @@ export function OverviewPage({
           {arranged.map((entry, index) => (
             <li key={entry.id} data-overview-entry={entry.id} data-moving={entry.id === preview?.id}
               onKeyDown={(event) => moveWithKeyboard(event, entry.id, index)}>
-              {renderCard(entry)}
+              {renderCard(entry, heading)}
             </li>
           ))}
         </ul>
@@ -131,10 +130,34 @@ export function OverviewPage({
       )}
       {preview && moving && createPortal(
         <div ref={floating} className="overview-drag-preview" inert aria-hidden="true"
-          style={{ width: preview.width, transform: `translate3d(${preview.x}px, ${preview.y}px, 0)` }}>{renderCard(moving)}</div>,
+          style={{ width: preview.width, transform: `translate3d(${preview.x}px, ${preview.y}px, 0)` }}>{renderCard(moving, heading)}</div>,
         document.body,
       )}
-      {children}
     </>
   );
+}
+
+export function OverviewPage({ overviewId, title, description, entries, emptyMessage, children, groups }: OverviewPageProps) {
+  const [resetCount, setResetCount] = useState(0);
+  const sections = groups?.map(({ id, title, entryIds }) => ({
+    id, title, entries: orderEntries(entries.filter((entry) => entryIds.includes(entry.id)), entryIds),
+  }));
+  const ungrouped = entries.filter(({ id }) => !groups?.some(({ entryIds }) => entryIds.includes(id)));
+  if (sections && ungrouped.length) sections.push({ id: `${overviewId}-other`, title: 'Weitere Bereiche', entries: ungrouped });
+
+  return <>
+    <PageHeading title={title} description={description} variant="overview" action={sections &&
+      <Button variant="secondary" onClick={() => {
+        for (const { id } of sections) writeOrder(id, []);
+        setResetCount((current) => current + 1);
+      }}>Standardreihenfolge wiederherstellen</Button>} />
+    {sections ? <div className="overview-groups">
+      {sections.map((section) => <section key={section.id} aria-labelledby={`${section.id}-heading`}>
+        <h2 id={`${section.id}-heading`}>{section.title}</h2>
+        <OverviewGrid key={resetCount} overviewId={section.id} entries={section.entries} emptyMessage={emptyMessage} heading="h3" />
+      </section>)}
+      <p className="visually-hidden" role="status">{resetCount > 0 && 'Standardreihenfolge wiederhergestellt.'}</p>
+    </div> : <OverviewGrid overviewId={overviewId} entries={entries} emptyMessage={emptyMessage} showReset />}
+    {children}
+  </>;
 }

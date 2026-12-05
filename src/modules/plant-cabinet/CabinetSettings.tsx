@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { InputSection, SelectField } from '../../components/FormFields';
+import { InputSection } from '../../components/FormFields';
 import { QuantityField } from '../../components/QuantityField';
-import { LAMP_IDS, SHELF_IDS, lightLayoutKey, type CabinetData, type LightPoint, type Shelf, type ShelfId } from './model';
+import { SHELF_IDS, lightLayoutKey, type CabinetData, type LightPoint, type Shelf, type ShelfId } from './model';
 import { LAMP_NAME, SHELF_LABELS } from './profiles';
 
 const centimetres = [{ label: 'cm', factor: 1 }];
@@ -51,41 +51,34 @@ export function CabinetSettings({ data, onSave, onClose }: {
   return <section className="tool-section cabinet-setup" id="cabinet-settings" aria-labelledby="cabinet-settings-title">
     <h2 className="tool-section-title" id="cabinet-settings-title">Vitrine einrichten</h2>
     <form className="cabinet-stack" onSubmit={submit}>
-      <p className="field-description">Miss die Fachhöhe und die Höhe der Lampenunterkante jeweils ab dem Fachboden.</p>
+      <p className="field-description">Miss die Fachhöhen ab den jeweiligen Fachböden. Die LED sitzt oben. Ihre Montagehöhe wird vom obersten Fachboden aus gemessen.</p>
       <div className="cabinet-shelf-settings">
         {SHELF_IDS.map((id) => <InputSection key={id} title={SHELF_LABELS[id]}>
           <QuantityField label="Fachhöhe" value={draft.shelves[id].heightCm} units={centimetres} onValue={(heightCm) => changeShelf(id, { heightCm: heightCm ?? NaN })} />
           <QuantityField label="Stellplätze" value={draft.shelves[id].capacity} onValue={(capacity) => changeShelf(id, { capacity: capacity ?? NaN })} />
         </InputSection>)}
       </div>
-      <div className="cabinet-fields">
-        {LAMP_IDS.map((id, index) => <InputSection key={id} title={`Lampe ${index + 1}`} description={LAMP_NAME}>
-          <SelectField label={`Etage für Lampe ${index + 1}`} value={draft.lamps[id].shelf} onChange={(event) => {
-            const shelf = event.currentTarget.value as ShelfId;
-            setDraft({ ...draft, lamps: { ...draft.lamps, [id]: { ...draft.lamps[id], shelf } } });
-          }}>
-            {SHELF_IDS.map((shelf) => <option key={shelf} value={shelf}>{SHELF_LABELS[shelf]}</option>)}
-          </SelectField>
-          <QuantityField label="Lampenunterkante" value={draft.lamps[id].heightCm} units={centimetres} onValue={(heightCm) => {
-            setDraft({ ...draft, lamps: { ...draft.lamps, [id]: { ...draft.lamps[id], heightCm: heightCm ?? NaN } } });
-          }} />
-        </InputSection>)}
-      </div>
+      <InputSection title="Beleuchtung oben" description={LAMP_NAME}>
+        <QuantityField label="Lampenunterkante über oberstem Fachboden" value={draft.lamps['lamp-1'].heightCm} units={centimetres} onValue={(heightCm) => {
+          setDraft({ ...draft, lamps: { 'lamp-1': { shelf: 'top', heightCm: heightCm ?? NaN } } });
+        }} />
+      </InputSection>
       <details className="cabinet-disclosure"><summary>Lux-Messpunkte ergänzen</summary>
         <div className="cabinet-stack">
-          <p className="field-description">Miss am geplanten Blattstandort. Bei zwei Lampen auf derselben Etage misst du mit beiden eingeschaltet und beziehst den Abstand auf die tiefere Lampenunterkante.</p>
+          <p className="field-description">Miss den Abstand bis zur LED oben und den Luxwert an der Blattposition. Verwende eine eigene Messreihe je Etage. Glasböden und andere Pflanzen können das Licht abschwächen.</p>
           {SHELF_IDS.map((id) => {
             const layoutKey = lightLayoutKey(draft, id);
             const saved = draft.shelves[id].calibration;
             const points = saved?.layoutKey === layoutKey ? saved.points : [];
-            const lamps = LAMP_IDS.map((lamp) => draft.lamps[lamp]).filter(({ shelf }) => shelf === id);
-            const validGeometry = lamps.every(({ heightCm }) => Number.isFinite(heightCm) && heightCm > 0 && heightCm <= draft.shelves[id].heightCm);
+            const lampHeight = draft.lamps['lamp-1'].heightCm;
+            const validGeometry = Number.isFinite(lampHeight) && lampHeight > 0 && lampHeight <= draft.shelves.top.heightCm &&
+              SHELF_IDS.every((shelf) => Number.isFinite(draft.shelves[shelf].heightCm) && draft.shelves[shelf].heightCm > 0);
             return <details className="cabinet-disclosure" key={id}>
               <summary>{SHELF_LABELS[id]}{points.length ? ` · ${points.length} Messpunkte` : ''}</summary>
-              {lamps.length > 0 && validGeometry ? <div className="cabinet-stack">
+              {validGeometry ? <div className="cabinet-stack">
                 {saved && saved.layoutKey !== layoutKey && <p className="field-description">Die gespeicherte Messreihe gehört zu einer früheren Lampenanordnung.</p>}
                 <MeasurementRows points={points} onPoints={(next) => changeShelf(id, { calibration: next.length ? { layoutKey, points: next } : undefined })} />
-              </div> : <p className="field-description">{lamps.length ? 'Ergänze zuerst eine gültige Fach- und Lampenhöhe.' : 'Ordne dieser Etage zuerst eine Lampe zu.'}</p>}
+              </div> : <p className="field-description">Ergänze zuerst gültige Fach- und Lampenhöhen.</p>}
             </details>;
           })}
         </div>

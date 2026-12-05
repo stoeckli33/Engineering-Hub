@@ -42,6 +42,11 @@ describe('tool registry', () => {
 });
 
 describe('application routes', () => {
+  it('groups the dashboard from the registry and keeps the reset in its heading', () => {
+    const markup = renderRoute('/');
+    expect(markup).toMatch(/page-heading-action[^>]*>.*Standardreihenfolge wiederherstellen/);
+    expect(markup).toMatch(/dashboard-heading">Technik<.*Datenanalyse<.*dashboard-home-heading">Home<.*Pflanzen-Guide</);
+  });
   it('shows a nested overview and links to the registered tools', () => {
     const markup = renderRoute('/pumpentechnik/pumpenauswahl');
 

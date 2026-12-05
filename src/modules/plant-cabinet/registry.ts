@@ -11,6 +11,6 @@ export const plantCabinet = {
   path: '/plant-guide/meine-vitrine',
   status: 'available',
   searchTerms: ['Glasvitrine', 'Pflanzen-Guide', 'Pflanzenlicht', 'Luxmessung', 'Lichtdiagramm', 'Cosmorrow LED'],
-  searchContent: ['Monstera deliciosa', 'Alocasia', 'Efeutute', 'Beleuchtungsstärke', 'Etage', 'Blattabstand'],
+  searchContent: ['Monstera deliciosa', 'Alocasia', 'Philodendron', 'Efeutute', 'Beleuchtungsstärke', 'Etage', 'Blattabstand', 'RUDSTA'],
   module: CabinetPage,
 } satisfies ToolEntry;

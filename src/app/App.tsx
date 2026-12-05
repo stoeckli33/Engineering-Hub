@@ -60,7 +60,7 @@ function RegistryContent({ entry }: Pick<RegistryPageProps, 'entry'>) {
   if (entry.kind === 'category') {
     const child = entry.children.find(({ id }) => id === entry.defaultChildId);
     return child ? <RegistryContent entry={child} />
-      : <OverviewPage key={entry.id} overviewId={entry.id} title={entry.title} description={entry.description} entries={entry.children} />;
+      : <OverviewPage key={entry.id} overviewId={entry.id} title={entry.title} description={entry.description} entries={entry.children} groups={entry.overviewGroups} />;
   }
 
   const ToolModule = entry.module;

@@ -1,8 +1,9 @@
-import { createCabinet, LAMP_IDS, placementCapacity, SHELF_IDS, SPECIES_IDS, STAGES,
+import { createCabinet, placementCapacity, SHELF_IDS, SPECIES_IDS, STAGES,
   type CabinetData, type Lamp, type LightPoint, type Plant, type Shelf, type ShelfId } from './model';
 import { SHELF_LABELS } from './profiles';
 
 const storageKey = 'engineering-hub-plant-cabinet-v1';
+const legacyLamps = ['lamp-1', 'lamp-2'] as const;
 
 function invalid(label: string, explanation: string): never {
   throw new Error(`${label}. ${explanation}`);
@@ -55,10 +56,19 @@ function checkLayoutKey(key: string, label: string) {
   const shelf = oneOf(position, SHELF_IDS, label);
   const heightCm = number(height, label, true);
   let lastLamp = -1;
-  const heights = items(assignments, label).map((assignment) => {
+  const fixtures = items(assignments, label);
+  if (fixtures.length === 1 && Array.isArray(fixtures[0]) && fixtures[0][0] === 'roof-led') {
+    const entry = fixtures[0];
+    const underside = number(entry[1], label, true);
+    if (entry.length !== 2 || (shelf === 'top' ? underside > heightCm : underside <= heightCm)) {
+      return invalid(label, 'Der Abstand zur oberen LED ist ungültig.');
+    }
+    return { shelf, heightCm, underside };
+  }
+  const heights = fixtures.map((assignment) => {
     const pair = items(assignment, label);
     if (pair.length !== 2) return invalid(label, 'Die gespeicherte Lampenzuordnung ist ungültig.');
-    const lamp = LAMP_IDS.indexOf(oneOf(pair[0], LAMP_IDS, label));
+    const lamp = legacyLamps.indexOf(oneOf(pair[0], legacyLamps, label));
     const underside = number(pair[1], label, true);
     if (lamp <= lastLamp || underside > heightCm) return invalid(label, 'Die gespeicherte Lampenzuordnung ist ungültig.');
     lastLamp = lamp;
@@ -86,6 +96,7 @@ function checkShelf(value: unknown, shelf: ShelfId): Shelf {
     const point = fields(value, pointLabel, ['distanceCm', 'lux']);
     const distanceCm = number(point.distanceCm, `${pointLabel}, Blattabstand`);
     if (distanceCm > maxDistance) return invalid(pointLabel, 'Der Abstand reicht über den Fachboden hinaus.');
+    if (distanceCm < Math.max(0, maxDistance - layout.heightCm)) return invalid(pointLabel, 'Der Messpunkt liegt über dieser Etage.');
     return { distanceCm, lux: number(point.lux, `${pointLabel}, Beleuchtungsstärke`) };
   });
   unique(points.map(({ distanceCm }) => distanceCm), `${calibrationLabel}, Abstände`);
@@ -113,7 +124,7 @@ function checkPlant(value: unknown, index: number): Plant {
     const layout = checkLayoutKey(text(layoutKey, measurementLabel), measurementLabel);
     if (height !== null) {
       const heightCm = number(height, `${measurementLabel}, Pflanzenhöhe`, true);
-      if (heightCm > layout.heightCm || (layout.underside !== undefined && heightCm >= layout.underside)) {
+      if (heightCm > layout.heightCm || (layout.underside !== undefined && heightCm > layout.underside)) {
         return invalid(measurementLabel, 'Die Pflanzenhöhe passt nicht zur aufgezeichneten Position.');
       }
     }
@@ -140,8 +151,12 @@ export function checkCabinet(value: unknown): CabinetData {
 
   const shelfData = fields(data.shelves, 'Etagen', SHELF_IDS);
   const shelves = { top: checkShelf(shelfData.top, 'top'), middle: checkShelf(shelfData.middle, 'middle'), bottom: checkShelf(shelfData.bottom, 'bottom') };
-  const lampData = fields(data.lamps, 'Lampen', LAMP_IDS);
-  const lamps = { 'lamp-1': checkLamp(lampData['lamp-1'], 'Lampe 1', shelves), 'lamp-2': checkLamp(lampData['lamp-2'], 'Lampe 2', shelves) };
+  const lampData = fields(data.lamps, 'Lampen', legacyLamps);
+  const firstLamp = checkLamp(lampData['lamp-1'], 'Cosmorrow LED', shelves);
+  const secondLamp = lampData['lamp-2'] === undefined ? undefined : checkLamp(lampData['lamp-2'], 'Zweite Lampe', shelves);
+  if (!secondLamp && firstLamp.shelf !== 'top') return invalid('Cosmorrow LED', 'Die LED gehört zur obersten Etage.');
+  const roof = [firstLamp, secondLamp].find((lamp) => lamp?.shelf === 'top');
+  const lamps = { 'lamp-1': roof ?? { shelf: 'top' as const, heightCm: shelves.top.heightCm } };
   const plants = items(data.plants, 'Pflanzen').map(checkPlant);
   unique(plants.map(({ id }) => id), 'Pflanzen-ID');
 

@@ -46,15 +46,17 @@ interface PageHeadingProps {
   title?: string;
   description?: string;
   variant?: 'overview';
+  action?: ReactNode;
 }
 
-export function PageHeading({ title, description, variant }: PageHeadingProps) {
+export function PageHeading({ title, description, variant, action }: PageHeadingProps) {
   if (!title && !description) return null;
 
   return (
     <header className={variant === 'overview' ? 'page-header is-overview' : 'page-header'}>
       {title && <h1 className="page-title">{title}</h1>}
       {description && <p className="page-description">{description}</p>}
+      {action && <div className="page-heading-action">{action}</div>}
     </header>
   );
 }

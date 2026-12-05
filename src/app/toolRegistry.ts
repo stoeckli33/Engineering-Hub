@@ -11,6 +11,10 @@ export const toolRegistry: CategoryEntry = {
   description: 'Technische Anwendungen und Datenanalysen im Browser.',
   icon: '∿',
   path: '/',
+  overviewGroups: [
+    { id: 'dashboard', title: 'Technik', entryIds: ['pumps', 'mechanical', 'file-analysis', 'visualization'] },
+    { id: 'dashboard-home', title: 'Home', entryIds: ['plant-guide'] },
+  ],
   children: [
     {
       kind: 'category',
@@ -96,7 +100,8 @@ export const toolRegistry: CategoryEntry = {
       kind: 'category',
       id: 'file-analysis',
       category: 'dashboard',
-      title: 'Dateianalyse',
+      title: 'Datenanalyse',
+      synonyms: ['Dateianalyse'],
       description: 'Inhalte lokal ausgewählter Dateien untersuchen.',
       icon: '▤',
       path: '/dateianalyse',
