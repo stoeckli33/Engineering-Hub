@@ -1,15 +1,16 @@
-import { PROFILES } from './profiles';
+import { PLANT_SIZES, PROFILES } from './profiles';
 
 export const SHELF_IDS = ['top', 'middle', 'bottom'] as const;
 export const SPECIES_IDS = Object.keys(PROFILES) as SpeciesId[];
 export const STAGES = ['young', 'growing', 'mature'] as const;
+export const DEFAULT_SHELF_HEIGHT_CM = 34;
 
 export type ShelfId = typeof SHELF_IDS[number];
 export type SpeciesId = keyof typeof PROFILES;
 export type Stage = typeof STAGES[number];
 
 export interface LightPoint { distanceCm: number; lux: number }
-export interface Shelf { heightCm: number; capacity: number; calibration?: { layoutKey: string; points: LightPoint[] } }
+export interface Shelf { heightCm: number; calibration?: { layoutKey: string; points: LightPoint[] } }
 export interface Lamp { shelf: ShelfId; heightCm: number }
 
 export interface PlantDraft {
@@ -39,7 +40,7 @@ export interface CabinetData {
 export function createCabinet(): CabinetData {
   return {
     version: 1,
-    shelves: { top: { heightCm: 34, capacity: 3 }, middle: { heightCm: 32, capacity: 3 }, bottom: { heightCm: 34, capacity: 3 } },
+    shelves: { top: { heightCm: DEFAULT_SHELF_HEIGHT_CM }, middle: { heightCm: DEFAULT_SHELF_HEIGHT_CM }, bottom: { heightCm: DEFAULT_SHELF_HEIGHT_CM } },
     lamps: { 'lamp-1': { shelf: 'top', heightCm: 32 } },
     plants: [],
   };
@@ -48,6 +49,16 @@ export function createCabinet(): CabinetData {
 export function lampUnderside(data: CabinetData, shelf: ShelfId) {
   const levels = SHELF_IDS.slice(1, SHELF_IDS.indexOf(shelf) + 1);
   return levels.reduce((height, level) => height + data.shelves[level].heightCm, data.lamps['lamp-1'].heightCm);
+}
+
+export function estimatedLeafPosition(data: CabinetData, shelf: ShelfId, stage: Stage) {
+  const underside = Math.min(lampUnderside(data, shelf), Number.MAX_VALUE);
+  const usableHeight = Math.min(underside, data.shelves[shelf].heightCm);
+  const size = PLANT_SIZES[stage];
+  return {
+    distanceCm: underside - Math.min(usableHeight, size.heightCm),
+    distanceRangeCm: [underside - Math.min(usableHeight, size.rangeCm[1]), underside - Math.min(usableHeight, size.rangeCm[0])] as const,
+  };
 }
 
 export function lightLayoutKey(data: CabinetData, shelf: ShelfId): string {
@@ -110,35 +121,34 @@ export function plantLight(data: CabinetData, plant: Plant): PlantLight {
   return { distanceCm, points, missing };
 }
 
-export function placementCapacity(data: CabinetData, shelf: ShelfId, heightCm?: number, excludedId?: string): { free: number; reason?: string } {
-  const { capacity, heightCm: shelfHeight } = data.shelves[shelf];
-  const free = capacity - data.plants.filter((plant) => plant.shelf === shelf && plant.id !== excludedId).length;
-  if (free <= 0) return { free, reason: 'Kein freier Stellplatz.' };
-  if (heightCm === undefined) return { free };
-  if (!Number.isFinite(heightCm) || heightCm <= 0) return { free, reason: 'Die Pflanzenhöhe muss grösser als 0 cm sein.' };
-  if (heightCm > shelfHeight) return { free, reason: `Die Pflanze ist höher als das ${shelfHeight} cm hohe Fach.` };
+export function placementIssue(data: CabinetData, shelf: ShelfId, heightCm?: number): string | undefined {
+  if (heightCm === undefined) return;
+  const { heightCm: shelfHeight } = data.shelves[shelf];
+  if (!Number.isFinite(heightCm) || heightCm <= 0) return 'Die Pflanzenhöhe muss grösser als 0 cm sein.';
+  if (heightCm > shelfHeight) return `Die Pflanze ist höher als das ${shelfHeight} cm hohe Fach.`;
   const underside = lampUnderside(data, shelf);
-  if (shelf === 'top' && heightCm > underside) return { free, reason: `Die Pflanze reicht über die Lampenunterkante bei ${underside} cm.` };
-  return { free };
+  if (shelf === 'top' && heightCm > underside) return `Die Pflanze reicht über die Lampenunterkante bei ${underside} cm.`;
 }
 
-type PlacementStatus = 'match' | 'unknown' | 'unfit';
-interface PlacementOption { shelf: ShelfId; status: PlacementStatus; reason: string; free: number }
+type PlacementStatus = 'match' | 'unknown' | 'outside-target' | 'unfit';
+interface PlacementOption { shelf: ShelfId; status: PlacementStatus; reason: string }
 interface Placement { kind: 'auto' | 'manual' | 'none'; shelf?: ShelfId; options: PlacementOption[] }
 
 export function evaluatePlacement(data: CabinetData, draft: PlantDraft): Placement {
   const [minimum, maximum] = PROFILES[draft.species].targetLux;
   const options = SHELF_IDS.map((shelf): PlacementOption => {
-    const { free, reason } = placementCapacity(data, shelf, draft.heightCm);
-    if (reason) return { shelf, free, status: 'unfit', reason };
+    const reason = placementIssue(data, shelf, draft.heightCm);
+    if (reason) return { shelf, status: 'unfit', reason };
     const light = plantLight(data, { ...draft, shelf, id: '', measurements: [] });
-    if (light.lux === undefined) return { shelf, free, status: 'unknown', reason: light.missing ?? 'Lichtdaten fehlen.' };
-    return assessLight(light.lux, [minimum, maximum]) === 'target'
-      ? { shelf, free, status: 'match', reason: 'Die Beleuchtungsstärke liegt im Zielbereich.' }
-      : { shelf, free, status: 'unfit', reason: `Geschätzt ${Math.round(light.lux)} lx. Zielbereich ${minimum}–${maximum} lx.` };
+    const lux = draft.heightCm === undefined
+      ? interpolateLux(light.points, estimatedLeafPosition(data, shelf, draft.stage).distanceCm)
+      : light.lux;
+    if (lux === undefined) return { shelf, status: 'unknown', reason: 'Luxmesswert oder passende Messreihe fehlt.' };
+    return assessLight(lux, [minimum, maximum]) === 'target'
+      ? { shelf, status: 'match', reason: 'Die Beleuchtungsstärke liegt im Zielbereich.' }
+      : { shelf, status: 'outside-target', reason: `Geschätzt ${Math.round(lux)} lx. Zielbereich ${minimum}–${maximum} lx.` };
   });
-  const preferred = options.filter(({ status }) => status === 'match').reduce<PlacementOption | undefined>((best, option) =>
-    !best || option.free > best.free ? option : best, undefined);
+  const preferred = options.find(({ status }) => status === 'match');
   if (preferred) return { kind: 'auto', shelf: preferred.shelf, options };
-  return { kind: options.some(({ status }) => status === 'unknown') ? 'manual' : 'none', options };
+  return { kind: options.some(({ status }) => status !== 'unfit') ? 'manual' : 'none', options };
 }

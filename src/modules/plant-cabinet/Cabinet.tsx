@@ -1,7 +1,7 @@
 import { useId, useState, type CSSProperties, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
 import { SHELF_IDS, type CabinetData, type ShelfId, type SpeciesId, type Stage } from './model';
-import { LAMP_NAME, PROFILES, SHELF_LABELS, STAGE_LABELS } from './profiles';
+import { LAMP_NAME, PLANT_SIZES, PROFILES, SHELF_LABELS } from './profiles';
 import './cabinet-visual.css';
 
 const monsteraHeart = 'M50 98C27 88 8 68 8 45C6 23 21 8 39 7C43 7 47 10 50 14C52 9 60 4 66 4C86 3 96 22 93 43C91 65 74 86 50 98Z';
@@ -106,7 +106,6 @@ interface CabinetProps {
 export function Cabinet({ data, selectedId, onSelect, onMove }: CabinetProps) {
   const [dragging, setDragging] = useState<string>();
   const [dropShelf, setDropShelf] = useState<ShelfId>();
-  const rackHeight = Math.max(...SHELF_IDS.map((id) => data.shelves[id].heightCm));
 
   function endDrag() {
     setDragging(undefined);
@@ -153,22 +152,22 @@ export function Cabinet({ data, selectedId, onSelect, onMove }: CabinetProps) {
         }}>
         <div className="cabinet-shelf-heading">
           <span className="cabinet-shelf-name">{SHELF_LABELS[shelf]}</span>
-          <span className="cabinet-shelf-meta">{dimensions.format(settings.heightCm)} cm <span aria-hidden="true">·</span> {plants.length}/{settings.capacity} Plätze</span>
+          <span className="cabinet-shelf-meta">{dimensions.format(settings.heightCm)} cm <span aria-hidden="true">·</span> {plants.length} {plants.length === 1 ? 'Pflanze' : 'Pflanzen'}</span>
         </div>
-        <div className="cabinet-shelf-scene" style={{ '--cabinet-shelf-ratio': settings.heightCm / rackHeight } as CSSProperties}>
+        <div className="cabinet-shelf-scene">
           {shelf === 'top' && (() => {
             const fixture = data.lamps['lamp-1'];
             const height = dimensions.format(fixture.heightCm);
             return <span role="img" className="cabinet-led" data-lamp="lamp-1" aria-label={`${LAMP_NAME}, Unterkante ${height} cm`}
               title={`${LAMP_NAME} · ${height} cm`} style={{ insetBlockEnd: `${fixture.heightCm / settings.heightCm * 100}%` }} />;
           })()}
-          <div className="cabinet-shelf-plants" style={{ '--plant-count': Math.min(6, Math.max(1, plants.length)) } as CSSProperties}>
+          <div className="cabinet-shelf-plants" style={{ '--plant-count': Math.max(1, plants.length) } as CSSProperties}>
             {plants.map((plant) => {
               const profile = PROFILES[plant.species];
-              const stage = STAGE_LABELS[plant.stage];
+              const size = PLANT_SIZES[plant.stage].label;
               const title = plant.name || profile.shortName;
               const number = data.plants.filter(({ species, stage }) => species === plant.species && stage === plant.stage).indexOf(plant) + 1;
-              const label = `${plant.name ? `${title}, ${profile.name}` : `${profile.name} ${number}`}, ${stage}`;
+              const label = `${plant.name ? `${title}, ${profile.name}` : `${profile.name} ${number}`}, ${size}`;
               return <Button key={plant.id} variant="secondary" className="cabinet-plant" data-plant-id={plant.id}
                 aria-label={label} aria-pressed={plant.id === selectedId} title={label} draggable
                 onDragStart={(event) => startDrag(event, plant.id)} onDragEnd={endDrag} onClick={() => onSelect(plant.id)}>
@@ -176,7 +175,6 @@ export function Cabinet({ data, selectedId, onSelect, onMove }: CabinetProps) {
                 <span>{title}</span>
               </Button>;
             })}
-            {!plants.length && <span className="cabinet-shelf-empty">{settings.capacity > 0 ? 'Freie Stellplätze' : 'Keine Stellplätze'}</span>}
           </div>
         </div>
       </section>;

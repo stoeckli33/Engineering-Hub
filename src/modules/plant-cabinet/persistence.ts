@@ -1,4 +1,4 @@
-import { createCabinet, placementCapacity, SHELF_IDS, SPECIES_IDS, STAGES,
+import { createCabinet, DEFAULT_SHELF_HEIGHT_CM, placementIssue, SHELF_IDS, SPECIES_IDS, STAGES,
   type CabinetData, type Lamp, type LightPoint, type Plant, type Shelf, type ShelfId } from './model';
 import { SHELF_LABELS } from './profiles';
 
@@ -81,9 +81,7 @@ function checkShelf(value: unknown, shelf: ShelfId): Shelf {
   const label = `Etage ${SHELF_LABELS[shelf]}`;
   const entry = fields(value, label, ['heightCm', 'capacity', 'calibration']);
   const heightCm = number(entry.heightCm, `${label}, Fachhöhe`, true);
-  const capacity = number(entry.capacity, `${label}, Stellplätze`);
-  if (!Number.isSafeInteger(capacity)) return invalid(label, 'Die Anzahl Stellplätze muss eine ganze Zahl sein.');
-  if (entry.calibration === undefined) return { heightCm, capacity };
+  if (entry.calibration === undefined) return { heightCm };
 
   const calibrationLabel = `${label}, Messreihe`;
   const calibration = fields(entry.calibration, calibrationLabel, ['layoutKey', 'points']);
@@ -100,7 +98,7 @@ function checkShelf(value: unknown, shelf: ShelfId): Shelf {
     return { distanceCm, lux: number(point.lux, `${pointLabel}, Beleuchtungsstärke`) };
   });
   unique(points.map(({ distanceCm }) => distanceCm), `${calibrationLabel}, Abstände`);
-  return { heightCm, capacity, calibration: { layoutKey, points } };
+  return { heightCm, calibration: { layoutKey, points } };
 }
 
 function checkLamp(value: unknown, label: string, shelves: CabinetData['shelves']): Lamp {
@@ -151,6 +149,10 @@ export function checkCabinet(value: unknown): CabinetData {
 
   const shelfData = fields(data.shelves, 'Etagen', SHELF_IDS);
   const shelves = { top: checkShelf(shelfData.top, 'top'), middle: checkShelf(shelfData.middle, 'middle'), bottom: checkShelf(shelfData.bottom, 'bottom') };
+  const oldMiddle = fields(shelfData.middle, 'Etage Mitte', ['heightCm', 'capacity', 'calibration']);
+  if ('capacity' in oldMiddle && shelves.top.heightCm === 34 && shelves.middle.heightCm === 32 && shelves.bottom.heightCm === 34) {
+    shelves.middle.heightCm = DEFAULT_SHELF_HEIGHT_CM;
+  }
   const lampData = fields(data.lamps, 'Lampen', legacyLamps);
   const firstLamp = checkLamp(lampData['lamp-1'], 'Cosmorrow LED', shelves);
   const secondLamp = lampData['lamp-2'] === undefined ? undefined : checkLamp(lampData['lamp-2'], 'Zweite Lampe', shelves);
@@ -161,13 +163,10 @@ export function checkCabinet(value: unknown): CabinetData {
   unique(plants.map(({ id }) => id), 'Pflanzen-ID');
 
   const checked: CabinetData = { version: 1, shelves, lamps, plants: [] };
-  const occupancy: Record<ShelfId, number> = { top: 0, middle: 0, bottom: 0 };
   for (const plant of plants) {
     const label = plant.name?.trim() || `Pflanze auf Etage ${SHELF_LABELS[plant.shelf]}`;
-    const { reason } = placementCapacity(checked, plant.shelf, plant.heightCm);
+    const reason = placementIssue(checked, plant.shelf, plant.heightCm);
     if (reason) return invalid(label, reason);
-    occupancy[plant.shelf] += 1;
-    if (occupancy[plant.shelf] > shelves[plant.shelf].capacity) return invalid(`Etage ${SHELF_LABELS[plant.shelf]}`, 'Zu viele Pflanzen für die Zahl der Stellplätze.');
   }
   return { ...checked, plants };
 }

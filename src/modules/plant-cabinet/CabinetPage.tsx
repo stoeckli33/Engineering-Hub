@@ -9,7 +9,7 @@ import { Cabinet } from './Cabinet';
 import { CabinetLightOverview } from './CabinetLightOverview';
 import { CabinetSettings } from './CabinetSettings';
 import { PlantDetails } from './PlantDetails';
-import { placementCapacity, plantLight, recordLux, type CabinetData, type Plant, type PlantDraft, type ShelfId } from './model';
+import { placementIssue, plantLight, recordLux, type CabinetData, type Plant, type PlantDraft, type ShelfId } from './model';
 import { checkCabinet, parseCabinet, readCabinet, saveCabinet } from './persistence';
 import { CABINET_SOURCE, LAMP_SOURCE, LIGHT_GUIDE, LOW_LIGHT_GUIDE, PROFILES, SHELF_LABELS } from './profiles';
 import './cabinet-page.css';
@@ -87,7 +87,7 @@ export function CabinetPage({ tool }: ToolModuleProps) {
   function movePlant(id: string, shelf: ShelfId, beforeId?: string) {
     const plant = data.plants.find((item) => item.id === id);
     if (!plant) return;
-    const { reason } = placementCapacity(data, shelf, plant.heightCm, id);
+    const reason = placementIssue(data, shelf, plant.heightCm);
     if (reason) {
       showWarning(`${SHELF_LABELS[shelf]} · ${reason}`);
       return;
@@ -160,13 +160,13 @@ export function CabinetPage({ tool }: ToolModuleProps) {
     <div className="cabinet-layout" data-selected={Boolean(selected)}>
       <div className="cabinet-scene" ref={scope} inert={modalOpen}>
         <Cabinet data={data} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setEditor(undefined); }} onMove={movePlant} />
-        <CabinetLightOverview data={data} />
       </div>
       {selected && <PlantDetails key={selected.id} data={data} plant={selected} onUpdate={updatePlant} onMove={movePlant} onRemove={() => removePlant(selected.id)}
         onClose={() => { setSelectedId(undefined); focusPlant(selected.id); }} />}
+      {!selected && <CabinetLightOverview data={data} />}
     </div>
     <div className="cabinet-footer" inert={modalOpen}>
-      <details className="tool-section cabinet-disclosure">
+      <details className="tool-section cabinet-disclosure" open>
         <summary>Sicherung und Gerätewechsel</summary>
         <div className="cabinet-stack">
           <p className="field-description">Die Vitrine wird auf diesem Gerät im Browser gespeichert.</p>

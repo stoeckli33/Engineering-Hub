@@ -26,10 +26,15 @@ interface SpeciesProfile extends Care {
 }
 
 export const SHELF_LABELS = { top: 'Oben', middle: 'Mitte', bottom: 'Unten' } satisfies Record<ShelfId, string>;
-export const STAGE_LABELS = { young: 'Jungpflanze', growing: 'Heranwachsende Pflanze', mature: 'Ausgewachsene Pflanze' } satisfies Record<Stage, string>;
+// The stored stage keys also identify the three illustration sizes in existing backups.
+export const PLANT_SIZES = {
+  young: { label: 'Klein', heightCm: 10, rangeCm: [0, 15] },
+  growing: { label: 'Mittel', heightCm: 20, rangeCm: [15, 25] },
+  mature: { label: 'Gross', heightCm: 30, rangeCm: [25, 35] },
+} as const satisfies Record<Stage, { label: string; heightCm: number; rangeCm: readonly [number, number] }>;
 export const LAMP_NAME = 'Cosmorrow LED · 20 W · 24 V DC · 6500 K · 50 cm';
 export const LAMP_SOURCE = 'https://www.secretjardin.com/wp-content/uploads/2023/09/20230905-COP-BULBS-DATASHEET.pdf';
-export const CABINET_SOURCE = 'https://www.ikea.com/de/de/p/rudsta-vitrine-anthrazit-50450137/';
+export const CABINET_SOURCE = 'https://www.ikea.com/ch/de/p/rudsta-vitrine-anthrazit-50450137/';
 export const LIGHT_GUIDE = 'https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/lighting-for-indoor-plants';
 export const LOW_LIGHT_GUIDE = 'https://gardeningsolutions.ifas.ufl.edu/plants/houseplants/light-for-houseplants/';
 

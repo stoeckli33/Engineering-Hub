@@ -4,7 +4,7 @@ import { InputField, SelectField } from '../../components/FormFields';
 import { QuantityField } from '../../components/QuantityField';
 import { PlantIllustration } from './Cabinet';
 import { evaluatePlacement, SPECIES_IDS, STAGES, type CabinetData, type PlantDraft, type ShelfId } from './model';
-import { PROFILES, SHELF_LABELS, STAGE_LABELS } from './profiles';
+import { PLANT_SIZES, PROFILES, SHELF_LABELS } from './profiles';
 
 export function AddPlant({ data, onAdd, onClose }: {
   data: CabinetData;
@@ -19,7 +19,6 @@ export function AddPlant({ data, onAdd, onClose }: {
   function place(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
-    if (!invalidHeight && placement.kind === 'auto' && placement.shelf) onAdd(draft, placement.shelf);
   }
 
   return <section className="tool-section cabinet-setup" id="cabinet-add" aria-labelledby="cabinet-add-title">
@@ -31,8 +30,8 @@ export function AddPlant({ data, onAdd, onClose }: {
             <SelectField label="Pflanzenart" value={draft.species} onChange={(event) => setDraft({ ...draft, species: event.currentTarget.value as PlantDraft['species'] })}>
               {SPECIES_IDS.map((species) => <option key={species} value={species}>{PROFILES[species].name}</option>)}
             </SelectField>
-            <SelectField label="Entwicklungsstufe" value={draft.stage} onChange={(event) => setDraft({ ...draft, stage: event.currentTarget.value as PlantDraft['stage'] })}>
-              {STAGES.map((stage) => <option key={stage} value={stage}>{STAGE_LABELS[stage]}</option>)}
+            <SelectField label="Grössenkategorie" value={draft.stage} onChange={(event) => setDraft({ ...draft, stage: event.currentTarget.value as PlantDraft['stage'] })}>
+              {STAGES.map((stage) => <option key={stage} value={stage}>{PLANT_SIZES[stage].label} · ca. {PLANT_SIZES[stage].heightCm} cm</option>)}
             </SelectField>
           </div>
           <details className="cabinet-disclosure"><summary>Name und tatsächliche Höhe ergänzen</summary>
@@ -48,8 +47,8 @@ export function AddPlant({ data, onAdd, onClose }: {
           <PlantIllustration species={draft.species} stage={draft.stage} />
         </figure>
       </div>
-      {attempted && !invalidHeight && placement.kind !== 'auto' && <div className="cabinet-stack" aria-live="polite">
-        <p>{placement.kind === 'manual' ? 'Für die automatische Platzierung fehlen Angaben. Wähle eine freie Etage.' : 'Keine Etage ist für diese Pflanze geeignet.'}</p>
+      {attempted && !invalidHeight && <div className="cabinet-stack" aria-live="polite">
+        <p>{placement.kind === 'none' ? 'Die Pflanze ist für alle Fächer zu hoch.' : 'Wähle eine Etage für deine Pflanze.'}</p>
         <ul className="cabinet-placement-list">
           {placement.options.map(({ shelf, status, reason }) => <li key={shelf}>
             <Button variant="secondary" disabled={status === 'unfit'} onClick={() => onAdd(draft, shelf)}>{SHELF_LABELS[shelf]} wählen</Button>

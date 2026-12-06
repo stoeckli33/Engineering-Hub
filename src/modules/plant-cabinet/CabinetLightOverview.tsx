@@ -1,5 +1,5 @@
 import { ChartPanel } from '../../components/ToolContent';
-import { lightSourceText, numberText, scaleLimit } from './lightChartFormat';
+import { LIGHT_AXIS_MAX_LUX, lightSourceText, numberText } from './lightChartFormat';
 import { lightOperatingPoint } from './lightOperatingPoint';
 import type { CabinetData } from './model';
 import { PROFILES, SHELF_LABELS } from './profiles';
@@ -21,8 +21,8 @@ export function CabinetLightOverview({ data }: { data: CabinetData }) {
     specimensPerName.set(nameKey, ordinal);
     return { plant, name, nameKey, ordinal, point: lightOperatingPoint(data, plant) };
   });
-  const limit = scaleLimit(comparisons.reduce((peak, { point }) => Math.max(peak, point.target[1], point.lux ?? 0), 1));
-  const percent = (lux: number) => `${lux / limit * 100}%`;
+  const limit = LIGHT_AXIS_MAX_LUX;
+  const percent = (lux: number) => `${Math.min(lux / limit, 1) * 100}%`;
 
   return <div className="cabinet-light-overview">
     <ChartPanel title="Lichtvergleich pro Pflanze">
@@ -31,7 +31,7 @@ export function CabinetLightOverview({ data }: { data: CabinetData }) {
         <li><span className="cabinet-overview-key" data-marker="ideal" aria-hidden="true" />Zielmitte</li>
         <li><span className="cabinet-overview-key" data-marker="actual" aria-hidden="true" />Istwert</li>
       </ul>
-      <p className="field-description">Die Zielmitte ist ein Richtwert. Ein grösserer Kreis zeigt eine fehlende Pflanzenhöhe.</p>
+      <p className="field-description">Die Zielmitte ist ein Richtwert. Der grosse Kreis steht für eine geschätzte Pflanzenhöhe.</p>
       <div className="cabinet-overview-scale" aria-hidden="true">
         <span>0</span><span>{numberText(limit / 2)}</span><span>{numberText(limit)} Lux</span>
       </div>
@@ -57,7 +57,8 @@ export function CabinetLightOverview({ data }: { data: CabinetData }) {
               <span>Ziel {numberText(target[0])}–{numberText(target[1])} Lux · Mitte {numberText(idealLux)} Lux</span>
               {lux === undefined
                 ? <span className="cabinet-overview-open"><span className="cabinet-overview-key" data-marker="open" aria-hidden="true" />Istwert offen</span>
-                : <span>Ist {numberText(lux)} Lux{source && ` (${lightSourceText[source]})`}{deviationLux !== undefined && ` · ${deviationText(deviationLux)}`}</span>}
+                : <span>Ist {numberText(lux)} Lux{source && ` (${lightSourceText[source]})`}
+                  {lux > limit && ' · ausserhalb der Skala'}{deviationLux !== undefined && ` · ${deviationText(deviationLux)}`}</span>}
             </div>
           </li>;
         })}

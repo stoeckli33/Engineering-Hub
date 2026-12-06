@@ -5,11 +5,8 @@ export function numberText(value: number) {
   return (magnitude > 0 && magnitude < .05) || magnitude >= 1e6 ? value.toExponential(1) : numberFormat.format(value);
 }
 
-export function scaleLimit(value: number) {
-  const step = 10 ** Math.floor(Math.log10(value / 4));
-  const upperLimit = Math.ceil(value / (4 * step)) * (4 * step);
-  return Number.isFinite(upperLimit) ? upperLimit : value;
-}
+export const LIGHT_AXIS_MAX_LUX = 12000;
+export const LIGHT_AXIS_MAX_DISTANCE_CM = 160;
 
 export const lightSourceText = {
   measured: 'Messwert',

@@ -1,8 +1,6 @@
-.cabinet-light-overview { margin-block-start: var(--space-3); }
-
 .cabinet-light-overview .chart-panel { padding: var(--space-3); }
 
-.cabinet-light-overview p { margin-block: var(--space-2); }
+.cabinet-light-overview p { margin-block: var(--space-2); text-align: start; }
 
 .cabinet-overview-legend,
 .cabinet-overview-rows {

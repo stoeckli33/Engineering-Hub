@@ -3,7 +3,7 @@ import { Button } from '../../components/Button';
 import { InputSection } from '../../components/FormFields';
 import { QuantityField } from '../../components/QuantityField';
 import { SHELF_IDS, lightLayoutKey, type CabinetData, type LightPoint, type Shelf, type ShelfId } from './model';
-import { LAMP_NAME, SHELF_LABELS } from './profiles';
+import { CABINET_SOURCE, LAMP_NAME, SHELF_LABELS } from './profiles';
 
 const centimetres = [{ label: 'cm', factor: 1 }];
 const lux = [{ label: 'lx', factor: 1 }];
@@ -31,6 +31,8 @@ export function CabinetSettings({ data, onSave, onClose }: {
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(data);
+  const height = draft.shelves.top.heightCm;
+  const commonHeight = SHELF_IDS.every((id) => draft.shelves[id].heightCm === height) ? height : undefined;
 
   function changeShelf(id: ShelfId, change: Partial<Shelf>) {
     setDraft((current) => ({ ...current, shelves: { ...current.shelves, [id]: { ...current.shelves[id], ...change } } }));
@@ -51,13 +53,15 @@ export function CabinetSettings({ data, onSave, onClose }: {
   return <section className="tool-section cabinet-setup" id="cabinet-settings" aria-labelledby="cabinet-settings-title">
     <h2 className="tool-section-title" id="cabinet-settings-title">Vitrine einrichten</h2>
     <form className="cabinet-stack" onSubmit={submit}>
-      <p className="field-description">Miss die Fachhöhen ab den jeweiligen Fachböden. Die LED sitzt oben. Ihre Montagehöhe wird vom obersten Fachboden aus gemessen.</p>
-      <div className="cabinet-shelf-settings">
-        {SHELF_IDS.map((id) => <InputSection key={id} title={SHELF_LABELS[id]}>
-          <QuantityField label="Fachhöhe" value={draft.shelves[id].heightCm} units={centimetres} onValue={(heightCm) => changeShelf(id, { heightCm: heightCm ?? NaN })} />
-          <QuantityField label="Stellplätze" value={draft.shelves[id].capacity} onValue={(capacity) => changeShelf(id, { capacity: capacity ?? NaN })} />
-        </InputSection>)}
-      </div>
+      <p className="field-description">Aussenmass 80 × 37 × 120 cm. Die Innenhöhe je Fach ist ein Planungswert und lässt sich nachmessen. <a href={CABINET_SOURCE}>IKEA RUDSTA</a></p>
+      <InputSection title="Drei gleich hohe Fächer">
+        <QuantityField label="Innenhöhe pro Fach" value={commonHeight} units={centimetres}
+          onValue={(value) => setDraft((current) => {
+            const shelves = { ...current.shelves };
+            for (const id of SHELF_IDS) shelves[id] = { ...shelves[id], heightCm: value ?? NaN };
+            return { ...current, shelves };
+          })} />
+      </InputSection>
       <InputSection title="Beleuchtung oben" description={LAMP_NAME}>
         <QuantityField label="Lampenunterkante über oberstem Fachboden" value={draft.lamps['lamp-1'].heightCm} units={centimetres} onValue={(heightCm) => {
           setDraft({ ...draft, lamps: { 'lamp-1': { shelf: 'top', heightCm: heightCm ?? NaN } } });
