@@ -6,6 +6,7 @@ import { WarningBox } from '../../components/ToolContent';
 import { ToolPage } from '../../pages/ToolPage';
 import { AddPlant } from './AddPlant';
 import { Cabinet } from './Cabinet';
+import { CabinetLightOverview } from './CabinetLightOverview';
 import { CabinetSettings } from './CabinetSettings';
 import { PlantDetails } from './PlantDetails';
 import { placementCapacity, plantLight, recordLux, type CabinetData, type Plant, type PlantDraft, type ShelfId } from './model';
@@ -159,6 +160,7 @@ export function CabinetPage({ tool }: ToolModuleProps) {
     <div className="cabinet-layout" data-selected={Boolean(selected)}>
       <div className="cabinet-scene" ref={scope} inert={modalOpen}>
         <Cabinet data={data} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setEditor(undefined); }} onMove={movePlant} />
+        <CabinetLightOverview data={data} />
       </div>
       {selected && <PlantDetails key={selected.id} data={data} plant={selected} onUpdate={updatePlant} onMove={movePlant} onRemove={() => removePlant(selected.id)}
         onClose={() => { setSelectedId(undefined); focusPlant(selected.id); }} />}

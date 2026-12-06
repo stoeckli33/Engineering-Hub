@@ -79,16 +79,17 @@
 .cabinet-chart-axes { stroke: var(--color-border-strong); }
 .cabinet-calibration-line { stroke: var(--chart-fittings); stroke-dasharray: 4 3; stroke-width: 1.6; }
 .cabinet-calibration-dot { fill: var(--chart-fittings); }
+.cabinet-chart-deviation { stroke: var(--color-text-secondary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.cabinet-ideal-point { fill: var(--chart-head); stroke: var(--color-surface); vector-effect: non-scaling-stroke; }
 .cabinet-specimen-point { --chart-marker: var(--chart-suction); }
-.cabinet-specimen-point[data-light-source='estimated'] { --chart-marker: var(--chart-dynamic); }
-.cabinet-specimen-point circle { fill: var(--chart-marker); stroke: var(--color-background); stroke-width: 1.5; }
+.cabinet-specimen-point:is([data-light-source='estimated'], [data-light-source='provisional']) { --chart-marker: var(--chart-dynamic); }
+.cabinet-actual-point { fill: var(--chart-marker); stroke: var(--color-surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.cabinet-actual-point[data-outlined='true'] { fill: none; stroke: var(--chart-marker); stroke-width: 2.25; }
 
-.cabinet-specimen-point .cabinet-point-text {
-  fill: var(--color-text);
-  stroke: var(--color-surface);
-  stroke-width: 3px;
-  paint-order: stroke;
-  font-weight: 700;
+.cabinet-chart-distance-range {
+  stroke: var(--chart-marker);
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
 }
 
 .cabinet-chart-legend {
@@ -117,8 +118,10 @@
   border-radius: var(--radius-small);
 }
 
+.cabinet-chart-key[data-key='ideal'] { background: var(--chart-head); border-radius: 0; transform: rotate(45deg) scale(.8); }
 .cabinet-chart-key[data-key='calibration'] { background: var(--chart-fittings); }
-.cabinet-chart-key[data-key='estimated'] { background: var(--chart-dynamic); }
+.cabinet-chart-key:is([data-key='estimated'], [data-key='provisional']) { background: var(--chart-dynamic); }
+.cabinet-chart-key[data-key='unknown'] { background: transparent; border: 1px solid var(--color-text-secondary); }
 
 .cabinet-chart-hint {
   margin: var(--space-2) 0 0;

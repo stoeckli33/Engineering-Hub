@@ -1,15 +1,17 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '../../components/Button';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
-import { ChartPanel, ResultCard } from '../../components/ToolContent';
+import { ResultCard } from '../../components/ToolContent';
 import { parseDecimal } from '../../lib/quantity';
-import { SHELF_IDS, assessLight, lampUnderside, placementCapacity, plantLight, recordLux, type CabinetData, type Plant, type ShelfId } from './model';
-import { LAMP_NAME, LIGHT_GUIDE, PROFILES, SHELF_LABELS, STAGE_LABELS } from './profiles';
+import { numberText } from './lightChartFormat';
+import { lightOperatingPoint } from './lightOperatingPoint';
+import { SHELF_IDS, lampUnderside, placementCapacity, plantLight, recordLux, type CabinetData, type Plant, type ShelfId } from './model';
+import { PlantLightChart } from './PlantLightChart';
+import { LAMP_NAME, PROFILES, SHELF_LABELS, STAGE_LABELS } from './profiles';
 import './plant-details.css';
 
 const mobileQuery = '(max-width: 48rem)';
-const numberFormat = new Intl.NumberFormat('de-CH', { maximumFractionDigits: 1 });
-const numberText = (value: number) => value >= 1e6 ? value.toExponential(1) : numberFormat.format(value);
+const luxLabels = { measured: 'gemessen', estimated: 'geschätzt', provisional: 'grob geschätzt' };
 
 interface PlantDetailsProps {
   data: CabinetData;
@@ -18,77 +20,6 @@ interface PlantDetailsProps {
   onMove: (id: string, shelf: ShelfId) => void;
   onClose: () => void;
   onRemove: () => void;
-}
-
-function scaleLimit(value: number) {
-  const step = 10 ** Math.floor(Math.log10(value / 4));
-  const upperLimit = Math.ceil(value / (4 * step)) * (4 * step);
-  return Number.isFinite(upperLimit) ? upperLimit : value;
-}
-
-function LightChart({ name, light, target, height }: {
-  name: string; light: ReturnType<typeof plantLight>; target: readonly [number, number]; height: number;
-}) {
-  const title = useId();
-  const { points, lux, distanceCm, source } = light;
-  const maxLux = scaleLimit(points.reduce((limit, sample) => Math.max(limit, sample.lux), Math.max(target[1], lux ?? 0, 1)));
-  const maxDistance = scaleLimit(points.reduce((limit, sample) => Math.max(limit, sample.distanceCm), Math.max(height, distanceCm ?? 0, 1)));
-  const left = 57, right = 395, top = 21, bottom = 207;
-  const x = (luxValue: number) => left + (right - left) * (luxValue / maxLux);
-  const y = (distance: number) => top + (bottom - top) * (distance / maxDistance);
-  const point = lux !== undefined && distanceCm !== undefined ? { x: x(lux), y: y(distanceCm), lux, distanceCm } : undefined;
-  const pointOnRight = point !== undefined && point.x > (left + right) / 2;
-  const sourceText = source === 'measured' ? 'Messwert' : 'Schätzung';
-  const status = assessLight(lux, target);
-  const verdict = {
-    low: ['Zu wenig Licht', 'Miss an einem helleren Standort oder näher an der LED.'],
-    target: ['Licht passt', 'Der Wert liegt im Zielbereich dieser Pflanze.'],
-    high: ['Zu viel Licht', 'Prüfe einen Standort mit mehr Abstand zur LED.'],
-    unknown: ['Licht noch offen', 'Ergänze einen Luxmesswert am Blatt.'],
-  }[status];
-  const sortedPoints = [...points].sort((a, b) => a.distanceCm - b.distanceCm);
-
-  return <ChartPanel title="Licht-Betriebspunkt">
-    <div className="cabinet-light-verdict" data-light-verdict={status} aria-live="polite">
-      <strong>{verdict[0]}</strong><span className="field-description">{light.missing && status === 'unknown' ? light.missing : verdict[1]}</span>
-    </div>
-    <svg className="cabinet-light-chart" viewBox="0 0 420 255" role="img" aria-labelledby={title}>
-      <title id={title}>{name} · Beleuchtungsstärke in Lux und Abstand zur LED in cm, beginnend bei 0 cm oben</title>
-      <rect className="cabinet-target-band" x={x(target[0])} y={top} width={x(target[1]) - x(target[0])} height={bottom - top}>
-        <title>Zielbereich {numberText(target[0])}–{numberText(target[1])} Lux</title>
-      </rect>
-      {[0, 1, 2, 3, 4].map((step) => {
-        const luxTick = maxLux * (step / 4);
-        const distanceTick = maxDistance * (step / 4);
-        return <g key={step}>
-          <path className="cabinet-chart-grid" d={`M${x(luxTick)} ${top}V${bottom}M${left} ${y(distanceTick)}H${right}`} />
-          <text x={x(luxTick)} y={227} textAnchor="middle">{numberText(luxTick)}</text>
-          <text x={left - 9} y={y(distanceTick)} dy=".35em" textAnchor="end">{numberText(distanceTick)}</text>
-        </g>;
-      })}
-      <path className="cabinet-chart-axes" d={`M${left} ${top}V${bottom}H${right}`} />
-      <text x={(left + right) / 2} y={248} textAnchor="middle">Beleuchtungsstärke [Lux]</text>
-      <text transform="translate(15 113) rotate(-90)" textAnchor="middle">Blattabstand [cm]</text>
-      {sortedPoints.length > 1 && <polyline className="cabinet-calibration-line" fill="none"
-        points={sortedPoints.map((sample) => `${x(sample.lux)},${y(sample.distanceCm)}`).join(' ')} />}
-      {sortedPoints.map((sample) => <circle className="cabinet-calibration-dot" key={sample.distanceCm}
-        cx={x(sample.lux)} cy={y(sample.distanceCm)} r={3.5}>
-        <title>{numberText(sample.distanceCm)} cm · {numberText(sample.lux)} Lux</title>
-      </circle>)}
-      {point && <g className="cabinet-specimen-point" data-light-source={source}>
-        <title>{name} · {sourceText} · {numberText(point.lux)} Lux bei {numberText(point.distanceCm)} cm</title>
-        <circle cx={point.x} cy={point.y} r={6} />
-        <text className="cabinet-point-text" x={point.x + (pointOnRight ? -10 : 10)}
-          y={Math.max(top + 12, point.y - 11)} textAnchor={pointOnRight ? 'end' : 'start'}>Betriebspunkt</text>
-      </g>}
-    </svg>
-    <ul className="cabinet-chart-legend">
-      <li><span className="cabinet-chart-key" data-key="target" aria-hidden="true" /><a href={LIGHT_GUIDE} target="_blank" rel="noreferrer">Zielbereich</a> {numberText(target[0])}–{numberText(target[1])} Lux</li>
-      {points.length > 0 && <li><span className="cabinet-chart-key" data-key="calibration" aria-hidden="true" />Referenzmessungen</li>}
-      {point && <li><span className="cabinet-chart-key" data-key={source} aria-hidden="true" />{sourceText} dieses Exemplars</li>}
-    </ul>
-    {light.missing && status !== 'unknown' && <p className="cabinet-chart-hint" role="status">{light.missing}</p>}
-  </ChartPanel>;
 }
 
 function ProfileNumberField({ label, value, description, onValue, validate }: {
@@ -133,6 +64,8 @@ export function PlantDetails({ data, plant, onUpdate, onMove, onClose, onRemove 
   const profile = PROFILES[plant.species];
   const name = plant.name?.trim() || profile.name;
   const light = plantLight(data, plant);
+  const operatingPoint = lightOperatingPoint(data, plant, light);
+  const { lux, source } = operatingPoint;
 
   useEffect(() => {
     const media = window.matchMedia(mobileQuery);
@@ -182,12 +115,13 @@ export function PlantDetails({ data, plant, onUpdate, onMove, onClose, onRemove 
       <h2 ref={heading} tabIndex={-1} id={headingId}>{name}</h2>
       <Button variant="secondary" className="cabinet-detail-back" onClick={onClose}>Zurück</Button>
     </header>
-    <LightChart name={name} light={light} target={profile.targetLux} height={lampUnderside(data, plant.shelf)} />
+    <PlantLightChart name={name} light={light} operatingPoint={operatingPoint}
+      height={Math.min(lampUnderside(data, plant.shelf), Number.MAX_VALUE)} />
     <div className="cabinet-detail-light">
       <ResultCard label="Blattabstand zur LED oben" value={light.distanceCm === undefined ? 'Offen' : numberText(light.distanceCm)}
         unit={light.distanceCm === undefined ? undefined : 'cm'} />
-      <ResultCard label={light.source === 'measured' ? 'Lux am Blatt · gemessen' : light.source === 'estimated' ? 'Lux am Blatt · geschätzt' : 'Lux am Blatt'}
-        value={light.lux === undefined ? 'Offen' : numberText(light.lux)} unit={light.lux === undefined ? undefined : 'Lux'} />
+      <ResultCard label={source ? `Lux am Blatt · ${luxLabels[source]}` : 'Lux am Blatt'}
+        value={lux === undefined ? 'Offen' : numberText(lux)} unit={lux === undefined ? undefined : 'Lux'} />
     </div>
     <section className="tool-section cabinet-care" aria-label="Pflege auf einen Blick">
       <h3>Pflege auf einen Blick</h3>

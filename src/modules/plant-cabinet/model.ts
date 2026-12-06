@@ -70,7 +70,7 @@ export function recordLux(data: CabinetData, plant: Plant, lux: number | undefin
   return { ...plant, measurements: lux === undefined ? measurements : [...measurements, { siteKey, lux }] };
 }
 
-function interpolate(points: LightPoint[], distance: number): number | undefined {
+export function interpolateLux(points: readonly LightPoint[], distance: number): number | undefined {
   const upper = points.findIndex(({ distanceCm }) => distanceCm >= distance);
   if (upper < 0) return undefined;
   const after = points[upper];
@@ -102,7 +102,7 @@ export function plantLight(data: CabinetData, plant: Plant): PlantLight {
   if (measured) return { distanceCm, lux: measured.lux, source: 'measured', points, missing: geometryMissing || undefined };
   if (distanceCm === undefined) return { points, missing: geometryMissing };
 
-  const lux = interpolate(points, distanceCm);
+  const lux = interpolateLux(points, distanceCm);
   if (lux !== undefined) return { distanceCm, lux, source: 'estimated', points };
   const missing = points.length
     ? 'Für diesen Blattabstand fehlt ein Luxmesswert oder eine passende Messreihe.'
