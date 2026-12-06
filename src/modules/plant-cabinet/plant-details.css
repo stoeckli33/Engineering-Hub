@@ -43,13 +43,13 @@
 .cabinet-plant-details .cabinet-disclosure { display: block; padding: var(--space-3); }
 .cabinet-plant-details .cabinet-disclosure .input-section { padding: 0; background: transparent; border: 0; box-shadow: none; }
 
-@media (min-width: 48.001rem) {
+@media (min-width: 60rem) {
   .cabinet-plant-details { display: contents; }
   .cabinet-detail-primary { grid-area: 1 / 2; align-self: stretch; }
-  .cabinet-detail-left, .cabinet-detail-right { display: grid; min-inline-size: 0; gap: var(--space-3); }
-  .cabinet-detail-left { grid-area: 2 / 1; }
   .cabinet-detail-right { grid-area: 2 / 2; }
 }
+
+.cabinet-detail-right { display: grid; min-inline-size: 0; gap: var(--space-3); }
 
 .cabinet-plant-details .input-section {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.75rem), 1fr));
@@ -79,9 +79,7 @@
 }
 .cabinet-detail-light .result-value { margin: 0; font-size: var(--card-title-size); overflow-wrap: anywhere; }
 
-.cabinet-plant-notes { grid-column: 1 / -1; }
-.cabinet-plant-notes textarea { resize: vertical; }
-.cabinet-detail-lamp, .cabinet-detail-source { margin: 0; }
+.cabinet-detail-lamp { margin: 0; }
 
 .cabinet-light-chart {
   display: block;
@@ -109,10 +107,9 @@
 .cabinet-calibration-line { stroke: var(--chart-fittings); stroke-dasharray: 4 3; stroke-width: 1.6; }
 .cabinet-calibration-dot { fill: var(--chart-fittings); }
 .cabinet-chart-deviation { stroke: var(--color-text-secondary); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.cabinet-chart-ideal-guide { stroke: var(--chart-head); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .cabinet-ideal-point { fill: var(--chart-head); stroke: var(--color-surface); vector-effect: non-scaling-stroke; }
 .cabinet-specimen-point { --chart-marker: var(--chart-suction); }
-.cabinet-specimen-point:is([data-light-source='estimated'], [data-light-source='provisional']) { --chart-marker: var(--chart-dynamic); }
+.cabinet-specimen-point:is([data-light-source='estimated'], [data-light-source='provisional'], [data-light-source='model']) { --chart-marker: var(--chart-dynamic); }
 .cabinet-actual-point { fill: var(--chart-marker); stroke: var(--color-surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .cabinet-actual-point[data-outlined='true'] { fill: none; stroke: var(--chart-marker); stroke-width: 2.25; }
 
@@ -150,42 +147,14 @@
 
 .cabinet-chart-key[data-key='ideal'] { background: var(--chart-head); border-radius: 0; transform: rotate(45deg) scale(.8); }
 .cabinet-chart-key[data-key='calibration'] { background: var(--chart-fittings); }
-.cabinet-chart-key:is([data-key='estimated'], [data-key='provisional']) { background: var(--chart-dynamic); }
-.cabinet-chart-key[data-key='unknown'] { background: transparent; border: 1px solid var(--color-text-secondary); }
+.cabinet-chart-key:is([data-key='estimated'], [data-key='provisional'], [data-key='model']) { background: var(--chart-dynamic); }
 
 .cabinet-light-verdict { display: grid; gap: var(--space-1); margin-block: var(--space-2); }
-.cabinet-light-verdict[data-light-verdict='target'] strong { color: var(--color-success); }
-.cabinet-light-verdict:is([data-light-verdict='high'], [data-light-verdict='low']) strong { color: var(--color-error); }
+.cabinet-light-verdict[data-light-verdict='target'] > strong { color: var(--color-success); }
+.cabinet-light-verdict:is([data-light-verdict='high'], [data-light-verdict='low']) > strong { color: var(--color-error); }
 .cabinet-care { padding: var(--space-3); gap: var(--space-2); }
 .cabinet-care dl { display: grid; gap: var(--space-2); margin: 0; }
 .cabinet-care dl > div { display: grid; grid-template-columns: minmax(6rem, 29%) 1fr; gap: var(--space-2); }
 .cabinet-care dt { font-weight: 650; }
 .cabinet-care dd, .cabinet-care p { margin: 0; }
 .cabinet-removal .button { color: var(--color-error); }
-
-@media (max-width: 48rem) {
-  .cabinet-detail-left, .cabinet-detail-right { display: contents; }
-  .cabinet-plant-details .cabinet-light-overview { order: 1; }
-  .cabinet-care { order: 2; }
-  .cabinet-detail-notes { order: 3; }
-  .cabinet-detail-profile { order: 4; }
-
-  .cabinet-plant-details {
-    position: fixed;
-    z-index: 11;
-    inset: 0;
-    padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right)) max(var(--space-4), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
-    overflow: auto;
-    overscroll-behavior: contain;
-    scroll-padding-block-start: 4rem;
-    background: var(--color-background);
-  }
-
-  .cabinet-detail-heading {
-    position: sticky;
-    z-index: 1;
-    inset-block-start: 0;
-    padding-block: var(--space-1);
-    background: var(--color-background);
-  }
-}

@@ -1,13 +1,15 @@
 import { estimatedLeafPosition, interpolateLux, plantLight, type CabinetData, type LightPoint, type Plant } from './model';
 import { PROFILES } from './profiles';
+import { estimateLampLux, estimateTargetDistance } from './lampLightEstimate';
 
 export interface LightOperatingPoint {
   target: readonly [number, number];
   idealLux: number;
-  idealDistanceCm?: number;
-  lux?: number;
-  source?: 'measured' | 'estimated' | 'provisional';
-  deviationLux?: number;
+  idealDistanceCm: number;
+  idealSource: 'calibration' | 'model';
+  lux: number;
+  source: 'measured' | 'estimated' | 'provisional' | 'model';
+  deviationLux: number;
   distanceCm: number;
   distanceRangeCm?: readonly [number, number];
 }
@@ -27,7 +29,7 @@ export function lightOperatingPoint(data: CabinetData, plant: Plant, light = pla
   const target = PROFILES[plant.species].targetLux;
   const idealLux = target[0] + (target[1] - target[0]) / 2;
   let { distanceCm, lux } = light;
-  let source: LightOperatingPoint['source'] = light.source;
+  let source: LightOperatingPoint['source'] = light.source ?? 'model';
   let distanceRangeCm: LightOperatingPoint['distanceRangeCm'];
 
   if (distanceCm === undefined) {
@@ -39,9 +41,13 @@ export function lightOperatingPoint(data: CabinetData, plant: Plant, light = pla
     }
   }
 
+  const idealDistanceCm = distanceAtLux(light.points, idealLux);
+  const actualLux = lux ?? estimateLampLux(distanceCm);
+
   return {
-    target, idealLux, idealDistanceCm: distanceAtLux(light.points, idealLux), lux, source,
-    deviationLux: lux === undefined ? undefined : lux - idealLux,
+    target, idealLux, idealDistanceCm: idealDistanceCm ?? estimateTargetDistance(idealLux),
+    idealSource: idealDistanceCm === undefined ? 'model' : 'calibration', lux: actualLux, source,
+    deviationLux: actualLux - idealLux,
     distanceCm: Math.min(distanceCm, Number.MAX_VALUE), distanceRangeCm,
   };
 }

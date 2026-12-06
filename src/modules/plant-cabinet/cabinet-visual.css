@@ -1,7 +1,6 @@
 .cabinet-furniture {
   --cabinet-steel: #242828;
   --cabinet-edge: #535956;
-  padding: var(--space-2) var(--space-2) 0;
   display: flex;
   flex-direction: column;
 }

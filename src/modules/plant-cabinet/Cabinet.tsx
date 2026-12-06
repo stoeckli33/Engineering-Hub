@@ -1,6 +1,6 @@
 import { useId, useState, type CSSProperties, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
-import { SHELF_IDS, type CabinetData, type ShelfId, type SpeciesId, type Stage } from './model';
+import { SHELF_IDS, SHELF_WIDTH_CM, type CabinetData, type ShelfId, type SpeciesId, type Stage } from './model';
 import { LAMP_NAME, PLANT_SIZES, PROFILES, SHELF_LABELS } from './profiles';
 import './cabinet-visual.css';
 
@@ -152,7 +152,7 @@ export function Cabinet({ data, selectedId, onSelect, onMove }: CabinetProps) {
         }}>
         <div className="cabinet-shelf-heading">
           <span className="cabinet-shelf-name">{SHELF_LABELS[shelf]}</span>
-          <span className="cabinet-shelf-meta">{dimensions.format(settings.heightCm)} cm <span aria-hidden="true">·</span> {plants.length} {plants.length === 1 ? 'Pflanze' : 'Pflanzen'}</span>
+          <span className="cabinet-shelf-meta"><span className="visually-hidden">Breite × Höhe </span>{SHELF_WIDTH_CM} × {dimensions.format(settings.heightCm)} cm <span aria-hidden="true">·</span> {plants.length} {plants.length === 1 ? 'Pflanze' : 'Pflanzen'}</span>
         </div>
         <div className="cabinet-shelf-scene">
           {shelf === 'top' && (() => {

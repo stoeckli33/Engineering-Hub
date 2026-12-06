@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
 import { InputSection } from '../../components/FormFields';
 import { QuantityField } from '../../components/QuantityField';
-import { SHELF_IDS, lightLayoutKey, type CabinetData, type LightPoint, type Shelf, type ShelfId } from './model';
+import { SHELF_IDS, SHELF_WIDTH_CM, lightLayoutKey, type CabinetData, type LightPoint, type Shelf, type ShelfId } from './model';
 import { CABINET_SOURCE, LAMP_NAME, SHELF_LABELS } from './profiles';
 
 const centimetres = [{ label: 'cm', factor: 1 }];
@@ -53,7 +53,7 @@ export function CabinetSettings({ data, onSave, onClose }: {
   return <section className="tool-section cabinet-setup" id="cabinet-settings" aria-labelledby="cabinet-settings-title">
     <h2 className="tool-section-title" id="cabinet-settings-title">Vitrine einrichten</h2>
     <form className="cabinet-stack" onSubmit={submit}>
-      <p className="field-description">Aussenmass 80 × 37 × 120 cm. Die Innenhöhe je Fach ist ein Planungswert und lässt sich nachmessen. <a href={CABINET_SOURCE}>IKEA RUDSTA</a></p>
+      <p className="field-description">Alle drei Fächer sind mit {SHELF_WIDTH_CM} cm Breite angesetzt. Die gemeinsame Innenhöhe ist ein Planungswert. <a href={CABINET_SOURCE}>IKEA RUDSTA</a></p>
       <InputSection title="Drei gleich hohe Fächer">
         <QuantityField label="Innenhöhe pro Fach" value={commonHeight} units={centimetres}
           onValue={(value) => setDraft((current) => {

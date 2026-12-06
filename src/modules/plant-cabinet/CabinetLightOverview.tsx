@@ -1,68 +1,85 @@
+import { useId } from 'react';
+import { Button } from '../../components/Button';
 import { ChartPanel } from '../../components/ToolContent';
-import { LIGHT_AXIS_MAX_LUX, lightSourceText, numberText } from './lightChartFormat';
+import { LIGHT_AXIS_MAX_DISTANCE_CM, LIGHT_AXIS_MAX_LUX, lightSourceText, numberText } from './lightChartFormat';
 import { lightOperatingPoint } from './lightOperatingPoint';
-import type { CabinetData } from './model';
+import { LightPlotAxes, lightPlotViewBox, lightPlotX, lightPlotY } from './LightPlotAxes';
+import { assessLight, type CabinetData, type Plant } from './model';
 import { PROFILES, SHELF_LABELS } from './profiles';
 import './cabinet-light-overview.css';
 
-function deviationText(value: number) {
-  const sign = value > 0 ? '+' : value < 0 ? '−' : '';
-  return `${sign}${numberText(Math.abs(value))} Lux zur Zielmitte`;
+interface PlantPoint {
+  plant: Plant;
+  name: string;
+  point: ReturnType<typeof lightOperatingPoint>;
 }
 
-export function CabinetLightOverview({ data }: { data: CabinetData }) {
-  if (!data.plants.length) return null;
+interface MarkerGroup {
+  x: number;
+  y: number;
+  members: PlantPoint[];
+}
 
-  const specimensPerName = new Map<string, number>();
-  const comparisons = data.plants.map((plant) => {
-    const name = plant.name?.trim() || PROFILES[plant.species].name;
-    const nameKey = JSON.stringify([plant.shelf, name]);
-    const ordinal = (specimensPerName.get(nameKey) ?? 0) + 1;
-    specimensPerName.set(nameKey, ordinal);
-    return { plant, name, nameKey, ordinal, point: lightOperatingPoint(data, plant) };
-  });
-  const limit = LIGHT_AXIS_MAX_LUX;
-  const percent = (lux: number) => `${Math.min(lux / limit, 1) * 100}%`;
+function groupPoints(data: CabinetData) {
+  const groups: MarkerGroup[] = [];
+  for (const plant of data.plants) {
+    const point = lightOperatingPoint(data, plant);
+    const member = { plant, name: plant.name?.trim() || PROFILES[plant.species].name, point };
+    const x = lightPlotX(point.lux);
+    const y = lightPlotY(point.distanceCm);
+    const group = groups.find((item) => Math.hypot(item.x - x, item.y - y) < 18);
+    if (group) group.members.push(member);
+    else groups.push({ x, y, members: [member] });
+  }
+  return groups;
+}
 
+const lightRating = { low: 'Zu wenig Licht', target: 'Im Zielbereich', high: 'Zu viel Licht', unknown: 'Lichtwert offen' };
+
+export function CabinetLightOverview({ data, selectedId, onSelect }: {
+  data: CabinetData;
+  selectedId?: string;
+  onSelect: (id: string) => void;
+}) {
+  const title = useId();
+  const groups = groupPoints(data);
   return <div className="cabinet-light-overview">
-    <ChartPanel title="Lichtvergleich pro Pflanze">
-      <ul className="cabinet-overview-legend" role="list">
-        <li><span className="cabinet-overview-key" data-marker="band" aria-hidden="true" />Zielbereich</li>
-        <li><span className="cabinet-overview-key" data-marker="ideal" aria-hidden="true" />Zielmitte</li>
-        <li><span className="cabinet-overview-key" data-marker="actual" aria-hidden="true" />Istwert</li>
-      </ul>
-      <p className="field-description">Die Zielmitte ist ein Richtwert. Der grosse Kreis steht für eine geschätzte Pflanzenhöhe.</p>
-      <div className="cabinet-overview-scale" aria-hidden="true">
-        <span>0</span><span>{numberText(limit / 2)}</span><span>{numberText(limit)} Lux</span>
-      </div>
-      <ul className="cabinet-overview-rows" role="list">
-        {comparisons.map(({ plant, name, nameKey, ordinal, point }) => {
-          const { target, idealLux, lux, source, deviationLux, distanceRangeCm } = point;
-          const heightMissing = distanceRangeCm !== undefined;
-
-          return <li key={plant.id} className="cabinet-overview-row" data-height-missing={heightMissing}>
-            <div className="cabinet-overview-meta">
-              <strong>{name}{(specimensPerName.get(nameKey) ?? 0) > 1 && ` · Exemplar ${ordinal}`}</strong>
-              <span className="field-description">
-                {SHELF_LABELS[plant.shelf]}{heightMissing && <span className="visually-hidden"> · Pflanzenhöhe offen</span>}
-              </span>
+    <ChartPanel title="Licht und Abstand in der Vitrine">
+      {groups.length === 0 ? <p className="field-description">Platziere eine Pflanze, um ihren Standort im Diagramm zu sehen.</p> : <>
+        <svg className="cabinet-light-chart" viewBox={lightPlotViewBox} role="img" aria-labelledby={title}>
+          <title id={title}>Lichtintensität und Abstand zur LED für alle Pflanzen. Die Nummern gehören zur Liste unter dem Diagramm.</title>
+          <LightPlotAxes />
+          {groups.map(({ x, y, members }, index) => {
+            const selected = members.some(({ plant }) => plant.id === selectedId);
+            return <g key={members[0].plant.id} className="cabinet-overview-marker" data-selected={selected} transform={`translate(${x} ${y})`}>
+              <title>{members.map(({ name }) => name).join(', ')}</title>
+              {members.length > 1 && <circle className="cabinet-overview-overlap" r={13} />}
+              <circle className="cabinet-overview-point" r={9} />
+              <text textAnchor="middle" dy=".35em">{index + 1}</text>
+              {members.length > 1 && <text className="cabinet-overview-count" x={x > 365 ? -16 : 16} dy=".35em"
+                textAnchor={x > 365 ? 'end' : 'start'}>×{members.length}</text>}
+            </g>;
+          })}
+        </svg>
+        <ul className="cabinet-overview-groups" role="list">
+          {groups.map(({ members }, index) => <li key={members[0].plant.id} className="cabinet-overview-group">
+            <span className="cabinet-overview-number" aria-label={`Punkt ${index + 1}`}>{index + 1}</span>
+            <div className="cabinet-overview-members">
+              {members.length > 1 && <p className="field-description">{members.length} überlagerte Pflanzen</p>}
+              {members.map(({ plant, name, point }) => {
+                const rating = assessLight(point.lux, point.target);
+                const outOfScale = point.lux > LIGHT_AXIS_MAX_LUX || point.distanceCm > LIGHT_AXIS_MAX_DISTANCE_CM;
+                return <Button key={plant.id} variant="secondary" className="cabinet-overview-plant"
+                  aria-pressed={plant.id === selectedId} onClick={() => onSelect(plant.id)}>
+                  <strong>{name} · {SHELF_LABELS[plant.shelf]}</strong>
+                  <span>{point.distanceRangeCm && 'ca. '}{numberText(point.distanceCm)} cm · {numberText(point.lux)} Lux ({lightSourceText[point.source]})</span>
+                  <span data-light-rating={rating}>{lightRating[rating]}{outOfScale && ' · Am Skalenrand dargestellt'}</span>
+                </Button>;
+              })}
             </div>
-            <div className="cabinet-overview-track" aria-hidden="true">
-              <span className="cabinet-overview-band" style={{ insetInlineStart: percent(target[0]), inlineSize: percent(target[1] - target[0]) }} />
-              <span className="cabinet-overview-ideal" style={{ insetInlineStart: percent(idealLux) }} />
-              {lux !== undefined && <span className="cabinet-overview-actual" data-light-source={source}
-                style={{ insetInlineStart: percent(lux) }} />}
-            </div>
-            <div className="cabinet-overview-meta field-description">
-              <span>Ziel {numberText(target[0])}–{numberText(target[1])} Lux · Mitte {numberText(idealLux)} Lux</span>
-              {lux === undefined
-                ? <span className="cabinet-overview-open"><span className="cabinet-overview-key" data-marker="open" aria-hidden="true" />Istwert offen</span>
-                : <span>Ist {numberText(lux)} Lux{source && ` (${lightSourceText[source]})`}
-                  {lux > limit && ' · ausserhalb der Skala'}{deviationLux !== undefined && ` · ${deviationText(deviationLux)}`}</span>}
-            </div>
-          </li>;
-        })}
-      </ul>
+          </li>)}
+        </ul>
+      </>}
     </ChartPanel>
   </div>;
 }

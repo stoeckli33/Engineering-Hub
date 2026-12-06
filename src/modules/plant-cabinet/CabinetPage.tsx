@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import type { ToolModuleProps } from '../../app/toolRegistryTypes';
 import { Button } from '../../components/Button';
 import { InputField } from '../../components/FormFields';
@@ -12,6 +12,7 @@ import { PlantDetails } from './PlantDetails';
 import { placementIssue, plantLight, recordLux, type CabinetData, type Plant, type PlantDraft, type ShelfId } from './model';
 import { checkCabinet, parseCabinet, readCabinet, saveCabinet } from './persistence';
 import { CABINET_SOURCE, LAMP_SOURCE, LIGHT_GUIDE, LOW_LIGHT_GUIDE, PROFILES, SHELF_LABELS } from './profiles';
+import { WHITE_LED_CONVERSION_SOURCE } from './lampLightEstimate';
 import './cabinet-page.css';
 
 interface Feedback { text: string; warning?: boolean }
@@ -22,21 +23,16 @@ export function CabinetPage({ tool }: ToolModuleProps) {
   const [selectedId, setSelectedId] = useState<string>();
   const [feedback, setFeedback] = useState<Feedback>();
   const [pendingImport, setPendingImport] = useState<CabinetData>();
-  const [mobile, setMobile] = useState(false);
   const scope = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const feedbackRegion = useRef<HTMLDivElement>(null);
   const importRequest = useRef(0);
   const selected = data.plants.find(({ id }) => id === selectedId);
-  const modalOpen = Boolean(mobile && selected);
 
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 48rem)');
-    const update = () => setMobile(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
+  function selectPlant(id: string) {
+    setSelectedId(id);
+    setEditor(undefined);
+  }
 
   function showWarning(text: string) {
     setFeedback({ text, warning: true });
@@ -144,8 +140,8 @@ export function CabinetPage({ tool }: ToolModuleProps) {
   }
 
   return <ToolPage title={tool.title} description={tool.description} className="plant-cabinet-page">
-    <div className="cabinet-stack" inert={modalOpen}>
-      <div className="cabinet-actions">
+    <div className="cabinet-stack">
+      <div className="cabinet-actions cabinet-toolbar">
         <Button ref={addButton} aria-expanded={editor === 'add'} aria-controls="cabinet-add" onClick={() => openEditor('add')}>+ Pflanze hinzufügen</Button>
         <Button variant="secondary" aria-expanded={editor === 'settings'} aria-controls="cabinet-settings" onClick={() => openEditor('settings')}>Vitrine einrichten</Button>
       </div>
@@ -158,14 +154,14 @@ export function CabinetPage({ tool }: ToolModuleProps) {
       </div>}
     </div>
     <div className="cabinet-layout" data-selected={Boolean(selected)}>
-      <div className="cabinet-scene" ref={scope} inert={modalOpen}>
-        <Cabinet data={data} selectedId={selectedId} onSelect={(id) => { setSelectedId(id); setEditor(undefined); }} onMove={movePlant} />
+      <div className="cabinet-scene" ref={scope}>
+        <Cabinet data={data} selectedId={selectedId} onSelect={selectPlant} onMove={movePlant} />
       </div>
+      <CabinetLightOverview data={data} selectedId={selectedId} onSelect={selectPlant} />
       {selected && <PlantDetails key={selected.id} data={data} plant={selected} onUpdate={updatePlant} onMove={movePlant} onRemove={() => removePlant(selected.id)}
-        onClose={() => { setSelectedId(undefined); focusPlant(selected.id); }} />}
-      {!selected && <CabinetLightOverview data={data} />}
+        onClose={() => { setSelectedId(undefined); focusPlant(selected.id, true); }} />}
     </div>
-    <div className="cabinet-footer" inert={modalOpen}>
+    <div className="cabinet-footer">
       <details className="tool-section cabinet-disclosure" open>
         <summary>Sicherung und Gerätewechsel</summary>
         <div className="cabinet-stack">
@@ -199,10 +195,11 @@ export function CabinetPage({ tool }: ToolModuleProps) {
             <li><a href={LIGHT_GUIDE}>University of Minnesota Extension · Licht für Zimmerpflanzen</a></li>
             <li><a href={LOW_LIGHT_GUIDE}>University of Florida Extension · Lichtkategorien</a></li>
             <li><a href={LAMP_SOURCE}>Secret Jardin · Cosmorrow-Datenblatt</a></li>
+            <li><a href={WHITE_LED_CONVERSION_SOURCE}>Näherungsweise PPFD-Lux-Umrechnung für weisse LEDs</a></li>
             <li><a href={CABINET_SOURCE}>IKEA · RUDSTA 80 × 37 × 120 cm</a></li>
             {[...new Map(Object.values(PROFILES).map(({ source }) => [source.url, source])).values()].map((source) => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}
           </ul>
-          <p>Die Herstellerdaten zeigen PPFD für definierte Testanordnungen. Für Luxschätzungen werden Messpunkte aus der eigenen Vitrine verwendet.</p>
+          <p>Eigene Messwerte haben Vorrang. Ohne passende Messdaten schätzt das LED-Modell die Luxwerte anhand des Hersteller-Referenzwerts und des Blattabstands. Die Schätzung setzt eine freie Sicht zur LED voraus.</p>
         </div>
       </details>
     </div>

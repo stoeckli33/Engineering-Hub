@@ -3,7 +3,8 @@ import { PLANT_SIZES, PROFILES } from './profiles';
 export const SHELF_IDS = ['top', 'middle', 'bottom'] as const;
 export const SPECIES_IDS = Object.keys(PROFILES) as SpeciesId[];
 export const STAGES = ['young', 'growing', 'mature'] as const;
-export const DEFAULT_SHELF_HEIGHT_CM = 34;
+export const SHELF_WIDTH_CM = 60;
+export const DEFAULT_SHELF_HEIGHT_CM = 60;
 
 export type ShelfId = typeof SHELF_IDS[number];
 export type SpeciesId = keyof typeof PROFILES;
@@ -31,7 +32,7 @@ export interface Plant extends PlantDraft {
 }
 
 export interface CabinetData {
-  version: 1;
+  version: 2;
   shelves: Record<ShelfId, Shelf>;
   lamps: { 'lamp-1': Lamp };
   plants: Plant[];
@@ -39,9 +40,9 @@ export interface CabinetData {
 
 export function createCabinet(): CabinetData {
   return {
-    version: 1,
+    version: 2,
     shelves: { top: { heightCm: DEFAULT_SHELF_HEIGHT_CM }, middle: { heightCm: DEFAULT_SHELF_HEIGHT_CM }, bottom: { heightCm: DEFAULT_SHELF_HEIGHT_CM } },
-    lamps: { 'lamp-1': { shelf: 'top', heightCm: 32 } },
+    lamps: { 'lamp-1': { shelf: 'top', heightCm: DEFAULT_SHELF_HEIGHT_CM - 2 } },
     plants: [],
   };
 }

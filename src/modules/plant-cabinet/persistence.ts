@@ -145,14 +145,10 @@ function checkPlant(value: unknown, index: number): Plant {
 
 export function checkCabinet(value: unknown): CabinetData {
   const data = fields(value, 'Vitrinendatei', ['version', 'shelves', 'lamps', 'plants']);
-  if (data.version !== 1) return invalid('Vitrinendatei', 'Die Dateiversion wird nicht unterstützt.');
+  if (data.version !== 1 && data.version !== 2) return invalid('Vitrinendatei', 'Die Dateiversion wird nicht unterstützt.');
 
   const shelfData = fields(data.shelves, 'Etagen', SHELF_IDS);
   const shelves = { top: checkShelf(shelfData.top, 'top'), middle: checkShelf(shelfData.middle, 'middle'), bottom: checkShelf(shelfData.bottom, 'bottom') };
-  const oldMiddle = fields(shelfData.middle, 'Etage Mitte', ['heightCm', 'capacity', 'calibration']);
-  if ('capacity' in oldMiddle && shelves.top.heightCm === 34 && shelves.middle.heightCm === 32 && shelves.bottom.heightCm === 34) {
-    shelves.middle.heightCm = DEFAULT_SHELF_HEIGHT_CM;
-  }
   const lampData = fields(data.lamps, 'Lampen', legacyLamps);
   const firstLamp = checkLamp(lampData['lamp-1'], 'Cosmorrow LED', shelves);
   const secondLamp = lampData['lamp-2'] === undefined ? undefined : checkLamp(lampData['lamp-2'], 'Zweite Lampe', shelves);
@@ -162,11 +158,14 @@ export function checkCabinet(value: unknown): CabinetData {
   const plants = items(data.plants, 'Pflanzen').map(checkPlant);
   unique(plants.map(({ id }) => id), 'Pflanzen-ID');
 
-  const checked: CabinetData = { version: 1, shelves, lamps, plants: [] };
+  const checked: CabinetData = { version: 2, shelves, lamps, plants: [] };
   for (const plant of plants) {
     const label = plant.name?.trim() || `Pflanze auf Etage ${SHELF_LABELS[plant.shelf]}`;
     const reason = placementIssue(checked, plant.shelf, plant.heightCm);
     if (reason) return invalid(label, reason);
+  }
+  if (data.version === 1 && SHELF_IDS.every((shelf) => shelves[shelf].heightCm <= DEFAULT_SHELF_HEIGHT_CM)) {
+    for (const shelf of SHELF_IDS) shelves[shelf].heightCm = DEFAULT_SHELF_HEIGHT_CM;
   }
   return { ...checked, plants };
 }
