@@ -5,7 +5,7 @@ import { CalculationStatus, CalculationTemplate } from '../../components/Calcula
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
 import { DataTable } from '../../components/ToolContent';
 import { exercise16, exercise2 } from './exerciseProjects';
-import { createPipe, newId, type HydraulicProject } from './model';
+import { createPipe, newId, type HydraulicProject, type ParallelSetup } from './model';
 import { balanceThrottle, solveParallel, type ParallelBranch } from './parallel';
 import { PipeEditor } from './PipeEditor';
 import { BoundaryInputs } from './ProjectInputs';
@@ -18,12 +18,17 @@ function branch(name: string): ParallelBranch {
   return { id: newId(), name, pipes: [createPipe()], outlet: { kind: 'open-tank', pressureReference: 'gauge' } };
 }
 
+function initialSetup(): ParallelSetup {
+  return { branches: [branch('Zweig A'), branch('Zweig B')], separate: false, driver: 'flow' };
+}
+
 export function ParallelPanel({ project, onChange }: { project: HydraulicProject; onChange: (project: HydraulicProject) => void }) {
-  const [branches, setBranches] = useState<ParallelBranch[]>(() => [branch('Zweig A'), branch('Zweig B')]);
-  const [separate, setSeparate] = useState(false);
-  const [driver, setDriver] = useState<'flow' | 'head'>('flow');
-  const [head, setHead] = useState<number>();
-  const [maximum, setMaximum] = useState<number>();
+  const [initial] = useState(initialSetup);
+  const setup = project.parallelSetup ?? initial;
+  const { branches, separate, driver, head, maximum } = setup;
+  function updateSetup(changes: Partial<ParallelSetup>) {
+    onChange({ ...project, parallelSetup: { ...setup, ...changes } });
+  }
   const [active, setActive] = useState(false);
   const [referenceCase, setReferenceCase] = useState('');
   const [replace, setReplace] = useState(false);
@@ -35,7 +40,7 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
   const complete = driver === 'flow' ? project.flow !== undefined : head !== undefined && maximum !== undefined;
 
   function update(item: ParallelBranch) {
-    setBranches((previous) => previous.map((entry) => entry.id === item.id ? item : entry));
+    updateSetup({ branches: branches.map((entry) => entry.id === item.id ? item : entry) });
   }
 
   return (
@@ -50,12 +55,9 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
           {replace ? <>
             <Button onClick={() => {
               const value = referenceCase === '2' ? exercise2() : exercise16();
-              onChange(value.main);
-              setBranches(value.branches);
-              setSeparate(referenceCase === '2');
-              setDriver(referenceCase === '2' ? 'flow' : 'head');
-              setHead(0);
-              setMaximum(100);
+              onChange({ ...value.main, parallelSetup: {
+                branches: value.branches, separate: referenceCase === '2', driver: referenceCase === '2' ? 'flow' : 'head', head: 0, maximum: 100,
+              } });
               setReplace(false);
             }}>Hauptleitung und Zweige ersetzen</Button>
             <Button variant="secondary" onClick={() => setReplace(false)}>Abbrechen</Button>
@@ -63,30 +65,30 @@ export function ParallelPanel({ project, onChange }: { project: HydraulicProject
         </div>
         {project.resistance.mode !== 'sections' && <p>Stelle das Widerstandsmodell der Hauptleitung auf Rohrabschnitte um.</p>}
         <InputSection title="Randbedingungen der Parallelschaltung">
-          <SelectField label="Zweigende" value={separate ? 'separate' : 'shared'} onChange={(event) => setSeparate(event.currentTarget.value === 'separate')}>
+          <SelectField label="Zweigende" value={separate ? 'separate' : 'shared'} onChange={(event) => updateSetup({ separate: event.currentTarget.value === 'separate' })}>
             <option value="shared">Gemeinsamer Sammler</option><option value="separate">Getrennte Bilanzgrenzen</option>
           </SelectField>
-          <SelectField label="Vorgegebene Grösse" value={driver} onChange={(event) => setDriver(event.currentTarget.value as typeof driver)}>
+          <SelectField label="Vorgegebene Grösse" value={driver} onChange={(event) => updateSetup({ driver: event.currentTarget.value as typeof driver })}>
             <option value="flow">Gesamtstrom Q aus der Eingabe</option><option value="head">Pumpenförderhöhe H</option>
           </SelectField>
           {driver === 'head' && <>
-            <QuantityField label="Pumpenförderhöhe für die Teilstromrechnung" value={head} units={units.length} onValue={setHead} />
-            <QuantityField label="Obere Grenze des Gesamtstroms" value={maximum} units={units.flow} onValue={setMaximum} />
+            <QuantityField label="Pumpenförderhöhe für die Teilstromrechnung" value={head} units={units.length} onValue={(head) => updateSetup({ head })} />
+            <QuantityField label="Obere Grenze des Gesamtstroms" value={maximum} units={units.flow} onValue={(maximum) => updateSetup({ maximum })} />
           </>}
         </InputSection>
-        {branches.map((item) => <details key={item.id} className="pump-disclosure">
+        {branches.map((item, index) => <details key={item.id} className="pump-disclosure">
           <summary>{item.name}</summary><CalculationTemplate inputs={<>
             <InputField label="Zweigname" value={item.name} onChange={(event) => update({ ...item, name: event.currentTarget.value })} />
             {separate && <BoundaryInputs position="outlet" boundary={item.outlet ?? { kind: 'open-tank', pressureReference: 'gauge' }} atmosphericPressure={project.fluid.atmosphericPressure} solvesPressure={false} onChange={(outlet) => update({ ...item, outlet })} />}
-            <PipeEditor pipes={item.pipes} onChange={(pipes) => update({ ...item, pipes })} />
-            <Button variant="secondary" disabled={branches.length <= 2} onClick={() => setBranches(branches.filter(({ id }) => id !== item.id))}>Zweig entfernen</Button>
+            <PipeEditor pipes={item.pipes} systemResult={result?.branches[index]} onChange={(pipes) => update({ ...item, pipes })} />
+            <Button variant="secondary" disabled={branches.length <= 2} onClick={() => updateSetup({ branches: branches.filter(({ id }) => id !== item.id) })}>Zweig entfernen</Button>
           </>} />
         </details>)}
-        <div><Button variant="secondary" onClick={() => setBranches([...branches, branch(`Zweig ${branches.length + 1}`)])}>Zweig hinzufügen</Button></div>
+        <div><Button variant="secondary" onClick={() => updateSetup({ branches: [...branches, branch(`Zweig ${branches.length + 1}`)] })}>Zweig hinzufügen</Button></div>
       </>} formulas={<PumpFormulas ids={['curve', 'loss']} />}
         onReset={() => {
-          setBranches([branch('Zweig A'), branch('Zweig B')]); setSeparate(false); setDriver('flow');
-          setHead(undefined); setMaximum(undefined); setReferenceCase(''); setReplace(false);
+          onChange({ ...project, parallelSetup: initialSetup() });
+          setReferenceCase(''); setReplace(false);
         }}
         status={active && <CalculationStatus state={result ? 'valid' : complete && outcome ? 'invalid' : 'pending'}>
           {result ? 'Die Teilströme und die Förderhöhe sind berechenbar.' : outcome?.message ?? 'Ergänze die Randbedingungen der Parallelanlage.'}

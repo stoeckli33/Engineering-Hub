@@ -1,17 +1,11 @@
 import { hasFixedLoss } from './curve';
 import { calculateSystem } from './hydraulics';
 import { bisect } from './inverse';
-import type { HydraulicProject } from './model';
+import type { HydraulicProject, PumpPoint } from './model';
 import { finite } from './specialHydraulics';
 import { parseDecimal } from './units';
 
-export interface PumpPoint {
-  flow: number;
-  head: number;
-  efficiency?: number;
-  required?: number;
-  shaft?: number;
-}
+export type { PumpPoint } from './model';
 
 export type CurveValue = Exclude<keyof PumpPoint, 'flow'>;
 export interface CurvePoint { flow: number; value: number }
@@ -96,6 +90,52 @@ export function pumpPointAt(curve: PumpCurveData, flow: number): PumpPoint | und
   if (head === undefined) return undefined;
   return { flow, head, efficiency: interpolateCurve(curve.series.efficiency, flow),
     required: interpolateCurve(curve.series.required, flow), shaft: interpolateCurve(curve.series.shaft, flow) };
+}
+
+function sharedKnots(a: readonly CurvePoint[], b: readonly CurvePoint[]) {
+  const from = Math.max(a[0].flow, b[0].flow);
+  const to = Math.min(a[a.length - 1].flow, b[b.length - 1].flow);
+  return [...new Set([...a, ...b].map(({ flow }) => flow).filter((flow) => flow >= from && flow <= to))].sort((left, right) => left - right);
+}
+
+function inversePumpHead(curve: PumpCurveData) {
+  const points = curve.series.head;
+  if (points.some((point, index) => index > 0 && point.value >= points[index - 1].value)) return;
+  return points.map(({ flow, value }) => ({ flow: value, value: flow })).reverse();
+}
+
+export function combinePumpCurves(first: PumpCurveData, second: PumpCurveData, connection: 'series' | 'parallel') {
+  const a = connection === 'series' ? first.series.head : inversePumpHead(first);
+  const b = connection === 'series' ? second.series.head : inversePumpHead(second);
+  if (!a || !b) return { message: 'Für die Parallelschaltung müssen beide Kennlinien streng fallend sein.' };
+
+  const knots = sharedKnots(a, b);
+  if (knots.length < 2) return { message: 'Die beiden Pumpenkennlinien haben keinen gemeinsamen nutzbaren Arbeitsbereich.' };
+  const points = knots.map((position) => {
+    const sum = interpolateCurve(a, position)! + interpolateCurve(b, position)!;
+    return connection === 'series' ? { flow: position, head: sum } : { flow: sum, head: position };
+  }).sort((left, right) => left.flow - right.flow);
+  if (points.some((point, index) => !finite(point.flow * 3600) || !finite(point.head) || (index > 0 && point.flow <= points[index - 1].flow))) {
+    return { message: 'Die gemeinsame Kennlinie liegt ausserhalb des berechenbaren Zahlenbereichs.' };
+  }
+  return { curve: makeCurve(points) };
+}
+
+export function pumpGroupPoint(point: PumpPoint, first: PumpCurveData, second: PumpCurveData, connection: 'series' | 'parallel') {
+  const pumps = [first, second].map((curve) => {
+    if (connection === 'series') return pumpPointAt(curve, point.flow);
+    const inverse = inversePumpHead(curve);
+    const flow = inverse && interpolateCurve(inverse, point.head);
+    return flow === undefined ? undefined : pumpPointAt(curve, flow);
+  });
+  const [a, b] = pumps;
+  if (!a || !b) return point;
+  const powerA = a.flow * a.head;
+  const powerB = b.flow * b.head;
+  const shaftEstimate = a.efficiency && b.efficiency ? powerA / a.efficiency + powerB / b.efficiency : undefined;
+  const efficiency = shaftEstimate && finite(shaftEstimate) ? (powerA + powerB) / shaftEstimate : undefined;
+  const shaft = a.shaft !== undefined && b.shaft !== undefined ? a.shaft + b.shaft : undefined;
+  return { ...point, efficiency, shaft: finite(shaft) ? shaft : undefined };
 }
 
 export function bestEfficiency(curve: PumpCurveData | undefined) {

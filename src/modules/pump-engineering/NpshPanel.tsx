@@ -90,8 +90,9 @@ function NpshDiagram({ samples, selectedFlow, available, required, margin, manua
   </TechnicalVisual>;
 }
 
-export function NpshPanel({ project, sources, curve, range, plantResult }: {
+export function NpshPanel({ project, sources, curve, range, plantResult, individualSuctionRequired }: {
   project: HydraulicProject; sources: PumpSources; curve?: PumpCurveData; range: readonly [number, number]; plantResult?: SystemResult;
+  individualSuctionRequired?: boolean;
 }) {
   const [source, setSource] = useState<PointSource>('soll');
   const [method, setMethod] = useState<NpshInput['method']>('inlet');
@@ -113,7 +114,8 @@ export function NpshPanel({ project, sources, curve, range, plantResult }: {
   const density = edits.value('density', adopt ? project.fluid.density : undefined);
   const atmosphere = edits.value('atmosphere', adopt ? project.fluid.atmosphericPressure : undefined);
   const suctionFluid = { ...project.fluid, density };
-  const automaticLoss = fromInlet && modelLoss && finite(flow) ? suctionLossAt(project, flow, suctionFluid) : undefined;
+  const modelEnabled = !individualSuctionRequired && project.resistance.mode === 'sections' && project.resistance.suctionPercent === undefined;
+  const automaticLoss = fromInlet && modelLoss && modelEnabled && finite(flow) ? suctionLossAt(project, flow, suctionFluid) : undefined;
   const firstDiameter = project.pipes.find((pipe) => pipe.enabled && pipe.side === 'suction')?.diameter;
   const boreArea = adopt && kind === 'pipe-section' && finite(firstDiameter) && firstDiameter > 0 ? circularArea(firstDiameter) : undefined;
   const referenceArea = projectInlet?.area ?? boreArea;
@@ -128,7 +130,6 @@ export function NpshPanel({ project, sources, curve, range, plantResult }: {
   const pressureFallback = fromInlet && effectiveReference === suppliedReference ? suppliedPressure
     : fromInlet && finite(suppliedPressure) && finite(atmosphere) ? suppliedPressure + (effectiveReference === 'absolute' ? atmosphere : -atmosphere)
       : undefined;
-  const modelEnabled = project.resistance.mode === 'sections' && project.resistance.suctionPercent === undefined;
   const requiredCurve = curve?.series.required ?? [];
   const manufacturerValue = readManufacturer && finite(flow) ? interpolateCurve(requiredCurve, flow) : undefined;
   const fields: NpshInput = {
@@ -195,6 +196,7 @@ export function NpshPanel({ project, sources, curve, range, plantResult }: {
   const margin3 = values && finite(npsh3) && npsh3 >= 0 ? values.available - npsh3 : undefined;
   return <CalculationTemplate resultsBelowInputs visual={<SuctionSketch input={fields} kind={kind} flow={flow} result={result} />}
     inputs={<div className="pump-stack">
+      {individualSuctionRequired && <p className="field-description">Bei parallelen Pumpen gelten unterschiedliche Saugbedingungen. Gib Teilstrom, NPSH erforderlich und die Saugdaten für die einzelne Pumpe ein.</p>}
       <p className="field-description">{source === 'manual' ? 'Volumenstrom manuell vorgeben.' : sourceLabels[source] + ' · vorhandene Werte werden übernommen.'}
         {fromInlet && kind === 'pipe-section' && referenceArea === boreArea && finite(boreArea) ? ' Für vₑ gilt der Querschnitt des ersten Saugrohrs.' : ''}</p>
       {parameters.filter(({ missing }) => missing).map(({ control }) => control)}
@@ -222,7 +224,7 @@ export function NpshPanel({ project, sources, curve, range, plantResult }: {
       {parameters.filter(({ missing }) => !missing).map(({ control }) => control)}
       {fromInlet && <>
         <InputField type="checkbox" label="Saugverluste für den gewählten Volumenstrom aus den Saugabschnitten ermitteln" checked={modelLoss && modelEnabled} disabled={!modelEnabled} onChange={(event) => setModelLoss(event.currentTarget.checked)} />
-        {!modelEnabled && <p className="field-description">Das gewählte Widerstandsmodell weist keine einzeln berechneten Saugverluste aus. Gib den Saugverlust für diesen Punkt manuell ein.</p>}
+        {!modelEnabled && !individualSuctionRequired && <p className="field-description">Das gewählte Widerstandsmodell weist keine einzeln berechneten Saugverluste aus. Gib den Saugverlust für diesen Punkt manuell ein.</p>}
       </>}
       {requiredCurve.length > 0 && <InputField type="checkbox" label="NPSH erforderlich aus der Pumpenkennlinie übernehmen" checked={readManufacturer} onChange={(event) => setReadManufacturer(event.currentTarget.checked)} />}
       {field('required', 'NPSH erforderlich (optional)', units.length, manufacturerValue, 'der Pumpenkennlinie')}

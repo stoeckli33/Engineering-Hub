@@ -11,7 +11,7 @@ import './pipe-layout.css';
 export function PipeSketch({ project, result, onMove, onEdit }: {
   project: HydraulicProject;
   result?: SystemResult;
-  onMove: (id: string, side: PipeSegment['side'], before?: string) => void;
+  onMove?: (id: string, side: PipeSegment['side'], before?: string) => void;
   onEdit: (id: string) => void;
 }) {
   const { pipes, resistance } = project;
@@ -44,7 +44,7 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
         event.preventDefault();
         event.stopPropagation();
         const pipe = pipes.find(({ id }) => id === dragging);
-        if (pipe) onMove(pipe.id, suction ? 'suction' : pipe.side === 'suction' ? 'discharge' : pipe.side, before);
+        if (pipe) onMove?.(pipe.id, suction ? 'suction' : pipe.side === 'suction' ? 'discharge' : pipe.side, before);
         setDragging(undefined);
         setTarget(undefined);
       },
@@ -63,7 +63,7 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
           const index = pipes.indexOf(pipe);
           const lumped = pipe.enabled && suction && resistance.suctionPercent !== undefined;
           const data = result?.pipes.find(({ id }) => id === pipe.id);
-          return <li key={pipe.id} className="pipe-sketch-segment" data-excluded={!pipe.enabled || lumped} draggable
+          return <li key={pipe.id} className="pipe-sketch-segment" data-excluded={!pipe.enabled || lumped} draggable={Boolean(onMove)}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'move';
               event.dataTransfer.setData('text/plain', pipe.id);
@@ -84,10 +84,10 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
             })}</ul>}
             <div className="pump-actions pipe-sketch-actions">
               <Button variant="secondary" onClick={() => onEdit(pipe.id)} aria-label={`Abschnitt ${index + 1} bearbeiten`}>Bearbeiten</Button>
-              <Button variant="secondary" data-pipe-move={pipe.id} aria-label={`Abschnitt ${index + 1} ${destination} platzieren`}
+              {onMove && <Button variant="secondary" data-pipe-move={pipe.id} aria-label={`Abschnitt ${index + 1} ${destination} platzieren`}
                 onClick={() => { focusAfterMove.current = pipe.id; onMove(pipe.id, suction ? 'discharge' : 'suction'); }}>
                 {suction ? 'Nach Pumpe' : 'Vor Pumpe'}
-              </Button>
+              </Button>}
             </div>
           </li>;
         })}</ol>}
@@ -102,7 +102,7 @@ export function PipeSketch({ project, result, onMove, onEdit }: {
         onDragLeave={(event) => {
           if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setTarget(undefined);
         }}>
-        <p className="field-description">{pipes.length ? 'Verschiebe Abschnitte samt Einbauten per Ziehen oder über die Schaltfläche.' : 'Rohrabschnitte lassen sich vor und nach der Pumpe einsetzen.'}</p>
+        {onMove && <p className="field-description">{pipes.length ? 'Verschiebe Abschnitte samt Einbauten per Ziehen oder über die Schaltfläche.' : 'Rohrabschnitte lassen sich vor und nach der Pumpe einsetzen.'}</p>}
         <div className="pipe-sketch-flow">
           {lane(true)}
           <div className="pipe-sketch-pump" data-pump-position>

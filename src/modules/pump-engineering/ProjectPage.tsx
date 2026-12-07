@@ -22,7 +22,7 @@ export function ProjectPage({ tool }: ToolModuleProps) {
       inputs: <InputField label="Projektname" value={project.name} onChange={(event) => setProject({ ...project, name: event.target.value })} />,
       settings: (
         <div className="pump-stack">
-          <p>Das Projekt bleibt beim Wechsel der Ansicht erhalten. Beim Neuladen der Browserseite wird das Rohrreibungsbeispiel geöffnet.</p>
+          <p>Das aktuelle Projekt wird lokal in diesem Browser gespeichert.</p>
           <div className="pump-actions">
             <Button variant="secondary" onClick={() => setProject(createProject())}>Neues Projekt</Button>
             <Button variant="secondary" onClick={() => setProject(createExampleProject())}>Rohrreibungsbeispiel laden</Button>

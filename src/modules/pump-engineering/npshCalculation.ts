@@ -1,4 +1,4 @@
-import { absolutePressure } from './hydraulics';
+import { absolutePressure, velocityHead as kineticHead } from './hydraulicPrimitives';
 import type { PressureReference } from './model';
 import { finite, gravity } from './units';
 
@@ -56,7 +56,7 @@ export function calculateNpsh(input: NpshInput): NpshCalculation {
   const specificWeight = density * gravity;
   if (!finite(specificWeight) || specificWeight <= 0) return error('Die Dichte liegt ausserhalb des berechenbaren Zahlenbereichs.');
   const pressureHead = (absolute - vapour) / specificWeight;
-  const velocityHead = velocity ** 2 / (2 * gravity);
+  const velocityHead = kineticHead(velocity);
   const heightDifference = fromInlet ? inletHeight! - flangeHeight! : 0;
   const loss = fromInlet ? suctionLoss! : 0;
   const available = pressureHead + velocityHead + heightDifference - loss;

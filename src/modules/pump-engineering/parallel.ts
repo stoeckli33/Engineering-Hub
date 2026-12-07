@@ -2,14 +2,8 @@ import { hasFixedLoss } from './curve';
 import { calculateSystem } from './hydraulics';
 import { bisect } from './inverse';
 import { solveLocal } from './localHydraulics';
-import type { Boundary, HydraulicProject, PipeSegment } from './model';
-
-export interface ParallelBranch {
-  id: string;
-  name: string;
-  pipes: PipeSegment[];
-  outlet?: Boundary;
-}
+import type { HydraulicProject, ParallelBranch, PipeSegment } from './model';
+export type { ParallelBranch } from './model';
 
 const reference = { kind: 'open-tank', elevation: 0, pressureReference: 'gauge' } as const;
 const sections = { mode: 'sections' as const, points: [] };
@@ -19,7 +13,8 @@ function branchProject(project: HydraulicProject, branch: ParallelBranch): Hydra
 }
 
 function isQuadratic(pipes: PipeSegment[]) {
-  return pipes.every((pipe) => !pipe.enabled || pipe.frictionMode === 'manual');
+  return pipes.every((pipe) => !pipe.enabled || (pipe.frictionMode === 'manual' && pipe.fittings.every((item) =>
+    !item.enabled || !['hooper', 'darby'].includes(item.method) || item.laminarCoefficient === 0)));
 }
 
 export function solveParallel(project: HydraulicProject, branches: readonly ParallelBranch[], drive: { flow: number } | { head: number; maximum: number }) {

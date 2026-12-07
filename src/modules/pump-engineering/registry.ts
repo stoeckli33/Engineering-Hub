@@ -1,4 +1,5 @@
 import type { CategoryEntry } from '../../app/toolRegistryTypes';
+import { plantDesign } from './anlagenauslegung/registry';
 import { ProjectPage } from './ProjectPage';
 import { pumpEngineeringPath, projectOverviewPath, systemCalculationPath } from './paths';
 import { SystemPage } from './SystemPage';
@@ -10,7 +11,7 @@ const category = 'pump-engineering';
 export const pumpEngineering: CategoryEntry = {
   kind: 'category', id: category, category: 'pumps', path: pumpEngineeringPath,
   title: 'Fluidmechanik', icon: '∿',
-  description: 'Projektübersicht · Anlagenberechnung',
+  description: 'Projektübersicht · Anlagenberechnung · Anlagenauslegung',
   synonyms: ['Pump Engineering', 'Pumpentechnik'],
   children: [
     {
@@ -22,8 +23,9 @@ export const pumpEngineering: CategoryEntry = {
       kind: 'tool', id: 'pump-system', category, title: 'Anlagenberechnung', icon: '∑',
       description: 'Förderhöhe · Druckverlust · Betriebspunkt',
       path: systemCalculationPath, status: 'available', module: SystemPage,
-      searchTerms: pumpTopics.map(({ label }) => label),
+      searchTerms: [...pumpTopics.map(({ label }) => label), 'Kv', 'Cv', 'Referenzvolumenstrom', 'Churchill', 'Haaland', 'Swamee–Jain', 'Komponentenbibliothek'],
       redirects: pumpTopics.map(({ id }) => ({ from: `${pumpEngineeringPath}/${id}`, search: `?abschnitt=${id}` })),
     },
+    plantDesign,
   ],
 };

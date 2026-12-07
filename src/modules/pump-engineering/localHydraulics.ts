@@ -1,6 +1,7 @@
 import { formatNumber, gravity } from './units';
 import type { Unit } from './units';
 import { units } from './units';
+import { circularArea, flowVelocity, hydraulicPower, massFlowRate, reynoldsNumber } from './hydraulicPrimitives';
 
 export type LocalTarget = keyof typeof localCalculations;
 export type LocalInput = keyof typeof localInputs;
@@ -54,7 +55,7 @@ export function localSiUnit(options: Unit[]) {
 export const localCalculations = {
   velocity: {
     label: 'Strömungsgeschwindigkeit v', keys: ['flow', 'diameter'], formula: 'v = 4·Q/(π·D²)', unit: 'm/s',
-    calculate: ({ flow, diameter }) => 4 * flow / (Math.PI * diameter ** 2),
+    calculate: ({ flow, diameter }) => flowVelocity(flow, circularArea(diameter)),
   },
   diameter: {
     label: 'Rohrinnendurchmesser D', keys: ['flow', 'velocity'], formula: 'D = √(4·Q/(π·v))', unit: 'm',
@@ -69,8 +70,8 @@ export const localCalculations = {
     calculate: ({ head, velocity }) => 2 * gravity * head / velocity ** 2,
   },
   flow: calculation('Volumenstrom Q', ['velocity', 'area'], 'Q = v·A', 'm³/s', ({ velocity, area }) => velocity * area),
-  massFlow: calculation('Massenstrom ṁ', ['density', 'flow'], 'ṁ = ρ·Q', 'kg/s', ({ density, flow }) => density * flow),
-  area: calculation('Rohrquerschnitt A', ['diameter'], 'A = π·D²/4', 'm²', ({ diameter }) => Math.PI * diameter ** 2 / 4),
+  massFlow: calculation('Massenstrom ṁ', ['density', 'flow'], 'ṁ = ρ·Q', 'kg/s', ({ density, flow }) => massFlowRate(density, flow)),
+  area: calculation('Rohrquerschnitt A', ['diameter'], 'A = π·D²/4', 'm²', ({ diameter }) => circularArea(diameter)),
   pressure: calculation('Druckdifferenz Δp', ['outletPressure', 'inletPressure'], 'Δp = pₐ − pₑ', 'Pa', ({ outletPressure, inletPressure }) => outletPressure - inletPressure),
   elevation: calculation('Geodätischer Höhenunterschied Δz', ['head', 'pressureHead', 'dynamicHead'], 'Δz = Hₐ − ΔH_p − H_dyn', 'm', ({ head, pressureHead, dynamicHead }) => head - pressureHead - dynamicHead),
   staticHead: calculation('Statische Förderhöhe Hstat', ['elevation', 'pressure', 'density'], 'H_stat = Δz + Δp/(ρ·g)', 'm', ({ elevation, pressure, density }) => elevation + pressure / (density * gravity)),
@@ -79,11 +80,11 @@ export const localCalculations = {
   lossHead: calculation('Verlusthöhe Hᵥ', ['lossPressure', 'density'], 'Hᵥ = Δpᵥ/(ρ·g)', 'm', ({ lossPressure, density }) => lossPressure / (density * gravity)),
   length: calculation('Rohrleitungslänge L', ['head', 'diameter', 'frictionFactor', 'velocity'], 'L = 2·g·Hᵥ·D/(λ·v²)', 'm', ({ head, diameter, frictionFactor, velocity }) => 2 * gravity * head * diameter / (frictionFactor * velocity ** 2)),
   coefficient: calculation('Quadratischer Widerstand K', ['head', 'flow'], 'K = Hᵥ/Q²', 'm/(m³/s)²', ({ head, flow }) => head / flow ** 2),
-  reynolds: calculation('Reynolds-Zahl Re', ['velocity', 'diameter', 'kinematic'], 'Re = v·D/ν', undefined, ({ velocity, diameter, kinematic }) => velocity * diameter / kinematic),
+  reynolds: calculation('Reynolds-Zahl Re', ['velocity', 'diameter', 'kinematic'], 'Re = v·D/ν', undefined, ({ velocity, diameter, kinematic }) => reynoldsNumber(velocity, diameter, kinematic)),
   dynamic: calculation('Dynamische Viskosität μ', ['kinematic', 'density'], 'μ = ν·ρ', 'Pa·s', ({ kinematic, density }) => kinematic * density),
   kinematic: calculation('Kinematische Viskosität ν', ['dynamic', 'density'], 'ν = μ/ρ', 'm²/s', ({ dynamic, density }) => dynamic / density),
   density: calculation('Dichte ρ', ['massFlow', 'flow'], 'ρ = ṁ/Q', 'kg/m³', ({ massFlow, flow }) => massFlow / flow),
-  power: calculation('Hydraulische Leistung', ['density', 'flow', 'head'], 'P_hyd = ρ·g·Q·H', 'W', ({ density, flow, head }) => density * gravity * flow * head),
+  power: calculation('Hydraulische Leistung', ['density', 'flow', 'head'], 'P_hyd = ρ·g·Q·H', 'W', ({ density, flow, head }) => hydraulicPower(density, flow, head)),
 } satisfies Record<string, LocalCalculationDefinition>;
 
 export function solveLocal(target: LocalTarget, values: LocalValues) {

@@ -193,14 +193,7 @@ export function ProjectInputs({ project, onChange }: ProjectInputsProps) {
     onChange(targetIsAvailable(updated, project.target) ? updated : { ...updated, target: 'head' });
   }
 
-  return (
-    <details className="pump-disclosure pump-project-inputs" open>
-      <summary>Gegebene Eingabeparameter</summary>
-      <div className="pump-stack">
-      <InstallationTabs value={mode} onChange={(selected) => {
-        if (selected !== mode) onChange(changeInstallationMode(project, selected));
-      }}>
-        <div className="pump-installation">
+  const fields = <div className="pump-installation">
           <div className="pump-installation-column">
           <figure>
             <InstallationContextSketch project={project} />
@@ -227,8 +220,15 @@ export function ProjectInputs({ project, onChange }: ProjectInputsProps) {
             {closedLoop && <FluidOptions fluid={project.fluid} showAtmosphere={needsReference} onChange={(fluid) => onChange({ ...project, fluid })} />}
           </div>
           </div>
-        </div>
-      </InstallationTabs>
+        </div>;
+
+  return (
+    <details className="pump-disclosure pump-project-inputs" open>
+      <summary>Gegebene Eingabeparameter</summary>
+      <div className="pump-stack">
+      {project.diagram ? fields : <InstallationTabs value={mode} onChange={(selected) => {
+        if (selected !== mode) onChange(changeInstallationMode(project, selected));
+      }}>{fields}</InstallationTabs>}
       <details className="pump-disclosure" open={validation.has('loop.') || undefined}><summary>Ergänzungen zur Pumpenaufstellung</summary>
         <CalculationTemplate inputTitle={false} inputs={<div className="pump-stack">
           <QuantityField label="Höhe der Saugflanschmitte zₛ" description="Verwende dasselbe Nullniveau wie am Eintritt. Bei einem Flüssigkeitsspiegel auf 0 m ist zₛ oberhalb positiv und unterhalb negativ." value={project.pumpElevation} units={units.length} onValue={(pumpElevation) => onChange({ ...project, pumpElevation })} />
