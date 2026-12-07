@@ -29,6 +29,7 @@ const server = createServer(async (req, res) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const root = 'http://127.0.0.1:' + server.address().port + '/#';
 const route = '/pumpentechnik/pump-engineering/anlagenberechnung';
+const editorRoute = '/pumpentechnik/pump-engineering/anlagenauslegung/editor';
 const browser = spawn(chrome, [
   '--headless', '--no-first-run', '--disable-gpu', '--disable-background-networking',
   '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
@@ -82,7 +83,7 @@ try {
   await send('Page.enable');
   await send('Page.navigate', { url: root + '/pumpentechnik' });
   await poll(() => run("document.querySelector('main h1')?.textContent === 'Fluidmechanik'"));
-  assert.equal(await run("document.querySelectorAll('main .overview-card').length"), 2);
+  assert.equal(await run("Boolean(document.querySelector('main a[href=\"#/pumpentechnik/pump-engineering/anlagenauslegung\"]'))"), true);
   assert.equal(await run("document.querySelector('main').textContent.includes('Karten zum Verschieben gedrückt halten')"), false);
   await run("document.querySelector('main a[href=\"#" + route + "\"]').click()");
   await poll(() => run("Boolean(document.querySelector('#pump-betriebspunkt'))"));
@@ -367,6 +368,35 @@ try {
       JSON.stringify({ theme, width, fluidFieldsAligned, viscosityLines, viscosityUnitFits }));
   }
   console.log('Formeln, Tabellen und Spaltenlayout in beiden Themes bei sieben Bildschirmbreiten geprüft.');
+
+  await send('Page.navigate', { url: root + editorRoute });
+  await poll(() => run("Boolean(document.querySelector('#design-editor-project'))"));
+  for (const theme of ['dark', 'light']) {
+    if (await run('document.documentElement.dataset.theme') !== theme) {
+      await run("document.querySelector('.site-header button[aria-label$=aktivieren]').click()");
+    }
+    for (const width of [320, 390, 640, 883, 1280]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 960, deviceScaleFactor: 1, mobile: false });
+      await commit();
+      const layout = await run(`(() => {
+        const card = document.querySelector('#design-editor-project').closest('section');
+        const project = card.querySelector('input').getBoundingClientRect();
+        const quantity = card.querySelector('.quantity-controls');
+        const value = quantity.querySelector('input').getBoundingClientRect();
+        const unit = quantity.querySelector('select').getBoundingClientRect();
+        const summary = card.querySelector('summary').getBoundingClientRect();
+        return { pageFits: document.documentElement.scrollWidth <= innerWidth,
+          width: value.width, unitWidth: unit.width, summaryHeight: summary.height,
+          valueAndUnitAlign: Math.abs(value.top - unit.top) < 1 && Math.abs(value.height - unit.height) < 1 && value.right <= unit.left,
+          sameRow: Math.abs(project.top - value.top) < 1,
+          stacked: project.bottom <= value.top && Math.abs(project.left - value.left) < 1 };
+      })()`);
+      assert.ok(layout.pageFits && layout.width >= 90 && layout.unitWidth >= 67 && layout.summaryHeight >= 44 && layout.valueAndUnitAlign,
+        JSON.stringify({ theme, width, layout }));
+      assert.equal(width >= 640 ? layout.sameRow : layout.stacked, true, JSON.stringify({ theme, width, layout }));
+    }
+  }
+  console.log('Volumenstromfeld und Ausklappzeile im Anlageneditor bei fünf Bildschirmbreiten geprüft.');
   assert.deepEqual(errors, []);
 } finally {
   if (socket?.readyState === WebSocket.OPEN) await send('Browser.close').catch(() => {});

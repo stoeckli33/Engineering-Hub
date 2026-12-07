@@ -1,61 +1,147 @@
+.plant-design {
+  container: plant-design / inline-size;
+}
+
+.plant-design .tool-section-title,
+.plant-design :is(.tool-section, .pump-disclosure) p {
+  margin-block: 0;
+}
+
 .plant-design-layout {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
 
-.plant-design-workspace,
-.plant-design-inspector {
-  min-width: 0;
+.plant-design-workspace {
+  container: plant-tools / inline-size;
 }
 
-.plant-design-inspector {
-  padding: var(--space-3);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-medium);
+.plant-design-inspector .pump-field-row {
+  container: plant-fields / inline-size;
 }
 
-.plant-design-actions {
+.plant-design-inspector .pump-field-row-controls {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plant-design-inspector input[inputmode='decimal'] { padding-inline: var(--space-2); }
+
+/* Let grouped quantities share the label and control rows of their neighbours. */
+.plant-design.pump-workspace .pump-field-row-controls > .quantity-controls { container-type: normal; }
+.plant-design .pump-field-row-controls > .quantity-controls > :is(.input-field, .select-field) { display: contents; }
+.plant-design .pump-field-row-controls > .quantity-controls > .input-field > .field-label { grid-column: 1 / -1; }
+.plant-design .pump-field-row-controls > .quantity-controls > .input-field > .field-control { grid-column: 1; }
+.plant-design .pump-field-row-controls > .quantity-controls > .select-field > .field-control { grid-column: 2; }
+.plant-design .pump-field-row-controls > .quantity-controls > .select-field > .field-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+@container plant-fields (min-width: 17.5rem) {
+  .plant-design-inspector .pump-field-row-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plant-design-inspector .pump-field-row-controls > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+.plant-design-project-links,
+.plant-design-view-options {
   display: flex;
-  align-items: end;
+  align-items: center;
   flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.plant-design-project-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+}
+
+.plant-design-field-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: var(--space-2) var(--space-3);
 }
 
-.plant-design-actions > * {
-  min-width: 0;
-  max-width: 100%;
-}
+.plant-design-field-action > .pump-field-row { grid-column: auto; }
 
-.plant-design-actions a {
-  align-self: center;
-}
-
-.plant-design-pair {
+.plant-design-toolbar,
+.plant-design-placement {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
-.plant-design-options {
+.plant-design-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plant-design-placement { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.plant-design :is(.plant-design-toolbar, .plant-design-placement, .plant-design-field-action) .button {
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.plant-design-toggle {
+  display: inline-flex;
+  gap: var(--space-2);
   align-items: center;
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+
+.plant-design-toggle > input { flex: none; }
+
+.plant-design.pump-workspace .pump-disclosure {
+  padding: 0;
+}
+
+.plant-design .pump-disclosure > summary {
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  align-content: center;
+  border-radius: inherit;
+}
+
+.plant-design .pump-disclosure > summary:focus-visible { outline-offset: -3px; }
+
+.plant-design .pump-disclosure[open] > summary {
+  border-block-end: 1px solid var(--color-border);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.plant-design.pump-workspace .pump-disclosure[open] > :not(summary) {
+  margin: var(--space-3) var(--space-3) 0;
+}
+
+.plant-design.pump-workspace .pump-disclosure[open] > :last-child {
+  margin-block-end: var(--space-3);
 }
 
 .plant-design button.plant-design-jump { display: none; }
 
-.plant-design .pump-actions .button[aria-pressed='true'],
-.plant-design-actions > .button[aria-pressed='true'] {
+.plant-design :is(.plant-design-toolbar, .plant-design-placement) > .button[aria-pressed='true'] {
   color: var(--color-accent);
   background-color: var(--color-accent-soft);
   border-color: var(--color-accent-border);
 }
 
+.plant-design .plant-design-templates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
 .plant-design-templates .overview-card {
-  align-items: center;
-  min-height: var(--card-height);
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: start;
 }
+
+.plant-design-templates .button { justify-self: start; }
 
 .plant-design-templates :is(h3, p) {
   margin: 0;
@@ -90,7 +176,7 @@
 }
 
 .plant-design-canvas .plant-design-values { fill: var(--color-success); font-size: 13px; }
-.plant-design-node, .plant-design-pipe { cursor: pointer; outline: none; }
+.plant-design-canvas :is(.plant-design-node, .plant-design-pipe) { cursor: pointer; outline: none; }
 .plant-design-node rect { fill: var(--color-surface); stroke: var(--color-border-strong); }
 .plant-design-symbol :is(circle, path) { stroke: var(--color-text); fill: none; stroke-width: 2px; }
 .plant-design-symbol .tech-water { fill: var(--color-accent-soft); stroke: none; }
@@ -106,13 +192,25 @@
 .plant-design-results strong, .plant-design-result { color: var(--color-success); text-decoration: underline double; text-underline-offset: 0.15em; }
 .plant-design-error { color: var(--color-error); }
 
-@media (max-width: 57rem) {
+@container plant-design (max-width: 46rem) {
   .plant-design-layout { grid-template-columns: minmax(0, 1fr); }
   .plant-design button.plant-design-jump { display: inline-flex; }
 }
 
+@container plant-design (max-width: 30rem) {
+  .plant-design-field-action,
+  .plant-design .plant-design-templates { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container plant-tools (max-width: 36rem) {
+  .plant-design-field-action { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container plant-tools (max-width: 29rem) {
+  .plant-design-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 32rem) {
-  .plant-design-pair { grid-template-columns: minmax(0, 1fr); }
   .plant-design-canvas text { font-size: 19px; }
   .plant-design-canvas .plant-design-values { font-size: 16px; }
 }

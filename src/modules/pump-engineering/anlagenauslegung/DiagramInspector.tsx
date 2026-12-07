@@ -8,6 +8,7 @@ import { formatNumber, units } from '../../../hydraulics/units';
 import { ComponentPicker } from '../ComponentPicker';
 import { FittingEditor, FittingFields } from '../PipeEditor';
 import { PumpCurveInputs } from '../PumpCurveEditor';
+import { PumpFieldRow } from '../PumpFieldRow';
 import { QuantityField } from '../QuantityField';
 import { assignBoundarySlot, changeNode, changePipe, nodeKinds, setNodeBoundary, type Selection } from './diagramEditing';
 
@@ -28,14 +29,14 @@ function PipeProperties({ project, pipe, result, onChange }: Pick<Props, 'projec
   const known = result?.pipes.find(({ id }) => id === pipe.id);
   return <>
     <InputField label="Rohrleitungsname" value={pipe.name} onChange={(event) => update({ name: event.currentTarget.value })} />
-    <div className="plant-design-pair">
+    <PumpFieldRow>
       {(['startNode', 'endNode'] as const).map((field) => <SelectField key={field} label={field === 'startNode' ? 'Startkomponente' : 'Zielkomponente'}
         value={nodes.some(({ id }) => id === pipe[field]) ? pipe[field] : ''}
         onChange={(event) => update({ [field]: event.currentTarget.value })}>
         <option value="">Komponente wählen</option>
         {nodes.filter(({ id }) => id !== (field === 'startNode' ? pipe.endNode : pipe.startNode)).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </SelectField>)}
-    </div>
+    </PumpFieldRow>
     <SelectField label="Rohrabmessung aus Bibliothek übernehmen" value="" onChange={(event) => {
       const reference = pipeLibrary.find(({ id }) => id === event.currentTarget.value);
       if (!reference) return;
@@ -45,14 +46,14 @@ function PipeProperties({ project, pipe, result, onChange }: Pick<Props, 'projec
       <option value="">DN und Schedule wählen</option>
       {pipeLibrary.map(({ id, dn, schedule, outerDiameter, wall }) => <option key={id} value={id}>DN {dn} · Sch {schedule} · {formatNumber(outerDiameter * 1000)} × {formatNumber(wall * 1000)} mm</option>)}
     </SelectField>
-    <div className="plant-design-pair">
+    <PumpFieldRow>
       <QuantityField label="Rohrleitungslänge L" value={pipe.length} units={units.length} onValue={(length) => update({ length })} />
       <QuantityField label="Rohrinnendurchmesser D" value={pipe.diameter} units={mm} onValue={(diameter) => update({ diameter })} />
       <QuantityField label="Absolute Rohrrauheit k" value={pipe.roughness} units={mm} onValue={(roughness) => update({ roughness })} />
       <InputField label="Rohr aktiviert" type="checkbox" checked={pipe.enabled} onChange={(event) => update({ enabled: event.currentTarget.checked })} />
-    </div>
+    </PumpFieldRow>
     <details className="pump-disclosure"><summary>Rohrhöhen, Werkstoff und Reibung</summary>
-      <div className="plant-design-pair">
+      <PumpFieldRow>
         <QuantityField label="Geodätische Anfangshöhe" value={pipe.startElevation} units={units.length} onValue={(startElevation) => update({ startElevation })} />
         <QuantityField label="Geodätische Endhöhe" value={pipe.endElevation} units={units.length} onValue={(endElevation) => update({ endElevation })} />
         <InputField label="Werkstoff" value={pipe.material} onChange={(event) => update({ material: event.currentTarget.value })} />
@@ -64,7 +65,7 @@ function PipeProperties({ project, pipe, result, onChange }: Pick<Props, 'projec
           : <SelectField label="Verfahren für λ" value={pipe.frictionCorrelation ?? 'colebrook'} onChange={(event) => update({ frictionCorrelation: event.currentTarget.value as PipeSegment['frictionCorrelation'] })}>
             <option value="colebrook">Colebrook–White</option><option value="churchill">Churchill</option><option value="haaland">Haaland</option><option value="swamee-jain">Swamee–Jain</option>
           </SelectField>}
-      </div>
+      </PumpFieldRow>
     </details>
     <FittingEditor compact fittings={pipe.fittings} result={known} onChange={(fittings) => update({ fittings })} />
     {known && <p className="plant-design-result">v {formatNumber(known.velocity)} m/s · Re {formatNumber(known.reynolds)} · Δp {formatNumber(known.pressureLoss / 1000)} kPa</p>}
@@ -85,7 +86,7 @@ function NodeProperties({ project, node, onChange, result }: Pick<Props, 'projec
       <SelectField label="Bilanzgrenze" value={slot ?? ''} onChange={(event) => onChange(assignBoundarySlot(project, node, (event.currentTarget.value || undefined) as BoundarySlot | undefined))}>
         <option value="">Ohne Zuordnung</option><option value="inlet">Eintritt</option><option value="outlet">Austritt</option>
       </SelectField>
-      {boundary && <div className="plant-design-pair">
+      {boundary && <PumpFieldRow>
         <SelectField label="Art der Randbedingung" value={boundary.kind} onChange={(event) => updateBoundary({ kind: event.currentTarget.value as Boundary['kind'] })}>
           <option value="open-tank">Offener Behälter</option><option value="closed-tank">Geschlossener Behälter</option><option value="pipe-section">Druck im Rohrquerschnitt</option>
           {slot !== 'inlet' && <option value="free-jet">Freier Strahl</option>}
@@ -98,7 +99,7 @@ function NodeProperties({ project, node, onChange, result }: Pick<Props, 'projec
           </SelectField>
           <QuantityField label="Statischer Druck" value={boundary.pressure} units={units.pressure} onValue={(pressure) => updateBoundary({ pressure })} />
         </>}
-      </div>}
+      </PumpFieldRow>}
     </>}
     {node.kind === 'pump' && <PumpProperties project={project} node={node} primary={firstPumpId === node.id} onChange={onChange} />}
     {fitting && <>
@@ -126,17 +127,17 @@ function PumpProperties({ project, node, primary, onChange }: Pick<Props, 'proje
       const model = pumpLibrary.find(({ id }) => id === event.currentTarget.value);
       if (model) update({ pump: instantiatePump(model, pump?.id), speed: model.speed });
     }}><option value="">Kennlinie wählen</option>{pumpLibrary.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</SelectField>
-    {pump ? <details className="pump-disclosure"><summary>Stützpunkte der Pumpenkennlinie</summary>
+    {pump ? <details className="pump-disclosure"><summary>Stützpunkte der Pumpenkennlinie</summary><div className="pump-stack">
       <QuantityField label="Referenzdrehzahl" value={current?.speed} units={units.speed} onValue={(speed) => update({ speed })} />
       <PumpCurveInputs rows={pump.curve} onRows={(curve) => update({ pump: { ...pump, curve } })} />
-    </details> : <Button variant="secondary" onClick={() => update({ pump: createHydraulicPump() })}>Pumpendaten erfassen</Button>}
+    </div></details> : <Button variant="secondary" onClick={() => update({ pump: createHydraulicPump() })}>Pumpendaten erfassen</Button>}
   </>;
 }
 
 export function DiagramInspector({ project, selected, result, onChange, onDuplicate, onRemove }: Props) {
   const node = selected?.type === 'node' ? project.diagram?.nodes.find(({ id }) => id === selected.id) : undefined;
   const pipe = selected?.type === 'pipe' ? project.pipes.find(({ id }) => id === selected.id) : undefined;
-  return <aside className="plant-design-inspector pump-stack" aria-labelledby="diagram-properties">
+  return <aside className="plant-design-inspector tool-section pump-stack" aria-labelledby="diagram-properties">
     <h2 id="diagram-properties" className="tool-section-title" tabIndex={-1}>Eigenschaften</h2>
     {!node && !pipe && <p className="field-description">Wähle eine Komponente oder Rohrleitung im Schema.</p>}
     {node && <NodeProperties key={node.id} project={project} node={node} onChange={onChange} result={result} />}

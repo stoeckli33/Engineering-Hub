@@ -12,6 +12,7 @@ import { ToolPage } from '../../../pages/ToolPage';
 import { ComponentPicker } from '../ComponentPicker';
 import { plantProjectsPath, systemCalculationPath } from '../paths';
 import { setProject, useHydraulicProject, useProjectLibrary } from '../project';
+import { PumpFieldRow } from '../PumpFieldRow';
 import { QuantityField } from '../QuantityField';
 import { ValidationFields } from '../validationFields';
 import { buildPumpCurve, findPumpOperatingPoints } from '../pumpCharacteristics';
@@ -143,15 +144,19 @@ function Editor({ project, persisted }: { project: HydraulicProject; persisted: 
   return <div className="pump-stack" onKeyDown={keyboard}>
     <section className="tool-section pump-stack" aria-labelledby="design-editor-project">
       <h2 className="tool-section-title" id="design-editor-project">Aktives Projekt</h2>
-      <div className="plant-design-actions">
+      <PumpFieldRow>
         <InputField label="Projektname" value={project.name} onChange={(event) => commit({ ...project, name: event.currentTarget.value })} />
         <QuantityField label="Volumenstrom Q" units={units.flow} value={project.flow} onValue={(flow) => commit({ ...project, flow })} />
+      </PumpFieldRow>
+      <nav className="plant-design-project-links" aria-label="Aktives Anlagenprojekt">
         <Link to={systemCalculationPath}>Zur Anlagenberechnung</Link>
         <Link to={plantProjectsPath}>Projekte und Vorlagen</Link>
-      </div>
+      </nav>
       <details className="pump-disclosure"><summary>Fördermedium</summary>
-        <p className="field-description">{project.fluid.name} · Stoffwerte lassen sich in der Anlagenberechnung bearbeiten.</p>
-        {mediumReferences.map(({ id, fluid }) => <Button key={id} variant="secondary" onClick={() => commit({ ...project, fluid: { ...fluid } })}>{fluid.name} übernehmen</Button>)}
+        <div className="pump-stack">
+          <p className="field-description">{project.fluid.name} · Stoffwerte lassen sich in der Anlagenberechnung bearbeiten.</p>
+          <div className="pump-actions">{mediumReferences.map(({ id, fluid }) => <Button key={id} variant="secondary" onClick={() => commit({ ...project, fluid: { ...fluid } })}>{fluid.name} übernehmen</Button>)}</div>
+        </div>
       </details>
       {!persisted && <p role="status">Der Browser konnte die Änderungen nicht dauerhaft speichern. Exportiere das Projekt als JSON.</p>}
     </section>
@@ -161,18 +166,20 @@ function Editor({ project, persisted }: { project: HydraulicProject; persisted: 
     </section> : <div className="plant-design-layout">
       <section className="tool-section pump-stack plant-design-workspace" aria-labelledby="design-canvas-heading">
         <h2 className="tool-section-title" id="design-canvas-heading">Anlagenschema</h2>
-        <div className="plant-design-actions">
+        <div className="plant-design-field-action">
           <SelectField label="Komponente" value={kind} onChange={(event) => {
             setKind(event.currentTarget.value as DiagramKind); setPart(undefined); changeMode('select');
           }}>
             {Object.entries(nodeKinds).map(([id, [label]]) => <option key={id} value={id}>{label}</option>)}
           </SelectField>
-          <Button variant="secondary" disabled={kind === 'fitting' && !part} onClick={() => changeMode('place')} aria-pressed={mode === 'place'} draggable
-            onDragStart={(event) => { event.dataTransfer.effectAllowed = 'copy'; event.dataTransfer.setData(componentDragType, kind); }}>Auf Zeichenfläche platzieren</Button>
-          <Button variant="secondary" disabled={kind === 'fitting' && !part} onClick={() => place(defaultPoint())}>In Ansicht einfügen</Button>
+          <div className="plant-design-placement">
+            <Button variant="secondary" disabled={kind === 'fitting' && !part} onClick={() => changeMode('place')} aria-pressed={mode === 'place'} draggable
+              onDragStart={(event) => { event.dataTransfer.effectAllowed = 'copy'; event.dataTransfer.setData(componentDragType, kind); }}>Auf Zeichenfläche platzieren</Button>
+            <Button variant="secondary" disabled={kind === 'fitting' && !part} onClick={() => place(defaultPoint())}>In Ansicht einfügen</Button>
+          </div>
         </div>
         {kind === 'fitting' && <ComponentPicker action="Bauteil zur Platzierung wählen" onPick={(item) => { setPart(item); changeMode('place'); }} />}
-        <div className="pump-actions">
+        <div className="plant-design-toolbar" role="group" aria-label="Zeichenwerkzeuge">
           <Button variant="secondary" aria-pressed={mode === 'select'} onClick={() => changeMode('select')}>Auswählen</Button>
           <Button variant="secondary" disabled={nodes.length < 2} aria-pressed={mode === 'connect'} onClick={() => changeMode(mode === 'connect' ? 'select' : 'connect')}>Rohr verbinden</Button>
           <Button variant="secondary" disabled={nodes.length < 2} aria-pressed={mode === 'bypass'} onClick={() => changeMode(mode === 'bypass' ? 'select' : 'bypass')}>Bypass verbinden</Button>
@@ -180,26 +187,32 @@ function Editor({ project, persisted }: { project: HydraulicProject; persisted: 
           <Button variant="secondary" disabled={!history.current.undo.length} onClick={() => step('undo')}>Rückgängig</Button>
           <Button variant="secondary" disabled={!history.current.redo.length} onClick={() => step('redo')}>Wiederholen</Button>
         </div>
-        {hint && <p className="field-description" role="status">{hint}</p>}
-        {selectionMode && <div className="plant-design-actions">
-          <SelectField label="Von Komponente" value={from} onChange={(event) => setFrom(event.currentTarget.value)}><option value="">Start wählen</option>{nodes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</SelectField>
-          <SelectField label="Zu Komponente" value={to} onChange={(event) => setTo(event.currentTarget.value)}><option value="">Ziel wählen</option>{nodes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</SelectField>
-          <Button disabled={!from || !to || from === to} onClick={() => connect(from, to, mode === 'bypass')}>Verbindung erstellen</Button>
-        </div>}
         <DiagramCanvas project={project} result={result} {...{ view, mode, selection: selected, from, useGrid, showValues: values }}
           onView={setView} onPlace={place} onBlank={(point) => { if (mode === 'place') place(point); else if (mode === 'select') setSelected(undefined); }}
           onNode={chooseNode} onPipe={(id) => setSelected({ type: 'pipe', id })} onMove={moveNode} />
-        <div className="plant-design-actions plant-design-options">
-          <Button variant="secondary" aria-label="Zeichenfläche verkleinern" onClick={() => zoom(0.8)}>−</Button>
-          <Button variant="secondary" aria-label="Zeichenfläche vergrössern" onClick={() => zoom(1.25)}>+</Button>
-          <Button variant="secondary" onClick={fit}>Alles anzeigen</Button>
-          {selected && <Button className="plant-design-jump" variant="secondary" onClick={() => {
+        {hint && <p className="field-description" role="status">{hint}</p>}
+        {selectionMode && <div className="plant-design-field-action">
+          <PumpFieldRow>
+            <SelectField label="Von Komponente" value={from} onChange={(event) => setFrom(event.currentTarget.value)}><option value="">Start wählen</option>{nodes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</SelectField>
+            <SelectField label="Zu Komponente" value={to} onChange={(event) => setTo(event.currentTarget.value)}><option value="">Ziel wählen</option>{nodes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</SelectField>
+          </PumpFieldRow>
+          <Button disabled={!from || !to || from === to} onClick={() => connect(from, to, mode === 'bypass')}>Verbindung erstellen</Button>
+        </div>}
+        <div className="plant-design-view-options">
+          <div className="pump-actions" role="group" aria-label="Zoom und Ausschnitt">
+            <Button variant="secondary" aria-label="Zeichenfläche verkleinern" onClick={() => zoom(0.8)}>−</Button>
+            <Button variant="secondary" aria-label="Zeichenfläche vergrössern" onClick={() => zoom(1.25)}>+</Button>
+            <Button variant="secondary" onClick={fit}>Alles anzeigen</Button>
+          </div>
+          <div className="pump-actions" role="group" aria-label="Anzeige auf der Zeichenfläche">
+            <label className="plant-design-toggle"><input className="field-control" type="checkbox" checked={useGrid} onChange={(event) => setUseGrid(event.currentTarget.checked)} />Fangraster</label>
+            <label className="plant-design-toggle"><input className="field-control" type="checkbox" checked={values} onChange={(event) => setValues(event.currentTarget.checked)} />Parameter und Ergebnisse</label>
+          </div>
+          <Button className="plant-design-jump" variant="secondary" disabled={!selected} onClick={() => {
             const heading = document.getElementById('diagram-properties');
             heading?.scrollIntoView({ block: 'start' });
             heading?.focus({ preventScroll: true });
-          }}>Zu den Eigenschaften</Button>}
-          <InputField label="Fangraster" type="checkbox" checked={useGrid} onChange={(event) => setUseGrid(event.currentTarget.checked)} />
-          <InputField label="Parameter und Ergebnisse" type="checkbox" checked={values} onChange={(event) => setValues(event.currentTarget.checked)} />
+          }}>Zu den Eigenschaften</Button>
         </div>
         {notice && <p role="status" className="field-description">{notice}</p>}
         {unconnected.length > 0 && <details className="pump-disclosure"><summary>Rohrleitungen mit offenen Verbindungen ({unconnected.length})</summary>

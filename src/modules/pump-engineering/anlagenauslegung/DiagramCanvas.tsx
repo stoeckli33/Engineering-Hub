@@ -140,7 +140,7 @@ export function DiagramCanvas({ project, result, view, mode, selection, from, us
         {showValues && <text className="plant-design-values" x={route.x} y={route.y + 15}>
           {pipe.length === undefined ? 'L offen' : `L ${formatNumber(pipe.length)} m`}
           {pipe.diameter === undefined ? '' : ` · D ${formatNumber(pipe.diameter * 1000)} mm`}
-          {calculated ? ` · Δp ${formatNumber(calculated.pressureLoss / 1000)} kPa` : ''}
+          {calculated && <tspan x={route.x} dy="1.2em">Δp {formatNumber(calculated.pressureLoss / 1000)} kPa</tspan>}
         </text>}
       </g>;
     });

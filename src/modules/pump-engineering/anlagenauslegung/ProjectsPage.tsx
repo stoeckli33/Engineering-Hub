@@ -28,10 +28,10 @@ export function DesignProjectsPage({ tool }: ToolModuleProps) {
   const [remove, setRemove] = useState<string>();
   const [message, setMessage] = useState('');
 
-  return <ToolPage title={tool.title} description={tool.description} className="plant-design">
+  return <ToolPage title={tool.title} description={tool.description} className="plant-design pump-workspace">
     <section className="tool-section pump-stack" aria-labelledby="design-new-project">
       <h2 id="design-new-project" className="tool-section-title">Neues Anlagenprojekt</h2>
-      <form className="plant-design-actions" onSubmit={(event) => {
+      <form className="plant-design-field-action" onSubmit={(event) => {
         event.preventDefault();
         addProject({ ...createProject(), name: name.trim() || 'Neues Anlagenprojekt', diagram: { nodes: [] } });
         navigate(plantEditorPath);
@@ -43,7 +43,7 @@ export function DesignProjectsPage({ tool }: ToolModuleProps) {
     <section className="tool-section pump-stack" aria-labelledby="design-saved-projects">
       <h2 id="design-saved-projects" className="tool-section-title">Gespeicherte Projekte</h2>
       <p className="field-description" role="status">{persisted ? 'Änderungen werden automatisch auf diesem Gerät gespeichert.' : 'Der Browser konnte die Änderungen nicht dauerhaft speichern. Exportiere das Projekt als JSON.'}</p>
-      <div className="plant-design-actions">
+      <div className="plant-design-field-action">
         <InputField key={activeId} label="Aktiver Projektname" value={project.name} onChange={(event) => setProject({ ...project, name: event.currentTarget.value })} />
         <Button variant="secondary" onClick={() => exportProject(project)}>Aktives Projekt exportieren</Button>
       </div>
