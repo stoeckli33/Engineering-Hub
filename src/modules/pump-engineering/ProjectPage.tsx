@@ -6,7 +6,7 @@ import { ResultCard } from '../../components/ToolContent';
 import { ToolPage } from '../../pages/ToolPage';
 import { calculateSystem } from './hydraulics';
 import { systemCalculationPath } from './paths';
-import { createExampleProject, createProject, setProject, useHydraulicProject } from './project';
+import { createCalculationProject, createExampleProject, setProject, useHydraulicProject } from './project';
 import { AnalysisStatus, targetLabels } from './SystemResults';
 import { formatNumber } from './units';
 
@@ -24,7 +24,7 @@ export function ProjectPage({ tool }: ToolModuleProps) {
         <div className="pump-stack">
           <p>Das aktuelle Projekt wird lokal in diesem Browser gespeichert.</p>
           <div className="pump-actions">
-            <Button variant="secondary" onClick={() => setProject(createProject())}>Neues Projekt</Button>
+            <Button variant="secondary" onClick={() => setProject(createCalculationProject())}>Neues Projekt</Button>
             <Button variant="secondary" onClick={() => setProject(createExampleProject())}>Rohrreibungsbeispiel laden</Button>
             <Link to={systemCalculationPath}>Zur Anlagenberechnung</Link>
           </div>

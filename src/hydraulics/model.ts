@@ -56,6 +56,12 @@ export interface LossElement {
   referenceSize?: number;
   outletArea?: number;
   source: string;
+  catalogId?: string;
+  connectionDn?: number;
+  manufacturer?: string;
+  article?: string;
+  notes?: string;
+  componentCategory?: 'valve' | 'fitting';
 }
 
 export interface PipeSegment {
@@ -68,7 +74,11 @@ export interface PipeSegment {
   length?: number;
   diameter?: number;
   roughness?: number;
+  dimension?: { mode?: 'direct'; recordId?: string; outerDiameter?: number; wall?: number; innerDiameter?: number };
+  roughnessId?: string;
+  materialId?: string;
   material: string;
+  elevationChange?: number;
   startElevation?: number;
   endElevation?: number;
   frictionMode: 'auto' | 'manual';
@@ -117,6 +127,27 @@ export interface ParallelSetup {
   maximum?: number;
 }
 
+export interface ElevationSetup {
+  mode: 'automatic' | 'manual';
+  manualHead?: number;
+  inletOffset?: number;
+  pumpOffset?: number;
+  outletOffset?: number;
+}
+
+export const npshFields = ['flow', 'density', 'temperature', 'atmosphere', 'vapour', 'inletPressure-absolute', 'inletPressure-gauge',
+  'flangePressure-absolute', 'flangePressure-gauge', 'inletVelocity', 'flangeVelocity', 'area', 'heightDifference', 'loss', 'pipeLoss', 'fittingLoss', 'required', 'npsh3'] as const;
+export type NpshField = typeof npshFields[number];
+
+export interface NpshSettings {
+  method?: 'inlet' | 'flange';
+  source?: 'soll' | 'ist' | 'bep' | 'manual';
+  inletKind?: 'open-tank' | 'closed-tank' | 'pipe-section';
+  pressureReference?: PressureReference;
+  medium?: 'water' | 'other';
+  overrides?: Partial<Record<NpshField, number | null>>;
+}
+
 export interface HydraulicProject {
   name: string;
   diagram?: HydraulicDiagram;
@@ -129,6 +160,9 @@ export interface HydraulicProject {
   loopReference?: boolean;
   loopBoundary?: Boundary;
   pumpElevation?: number;
+  elevation?: ElevationSetup;
+  npsh?: NpshSettings;
+  npshReferenceOffset?: number;
   pumpSetup?: PumpSetup;
   parallelSetup?: ParallelSetup;
   pipes: PipeSegment[];
@@ -137,9 +171,14 @@ export interface HydraulicProject {
     coefficient?: number;
     points: ResistancePoint[];
     suctionPercent?: number;
+    suctionPercentEnabled?: boolean;
   };
   target: 'head' | 'outlet-pressure' | 'inlet-pressure' | 'loss';
   specifiedHead?: number;
+}
+
+export function isLumpedSuctionActive(resistance: HydraulicProject['resistance']) {
+  return resistance.mode === 'sections' && (resistance.suctionPercentEnabled ?? resistance.suctionPercent !== undefined);
 }
 
 let nextId = 0;

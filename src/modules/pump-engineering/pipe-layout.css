@@ -1,3 +1,51 @@
+.technical-visual-title {
+  color: var(--color-text);
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.pipe-section-layout .input-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pipe-section-results {
+  border-block-start: none;
+  padding-block-start: 0;
+}
+
+.pipe-editor-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pipe-editor-heading > h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pipe-inline-control {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-block-size: var(--icon-button-size);
+}
+
+.pipe-inline-control > input {
+  accent-color: var(--color-accent);
+}
+
+.pipe-table-actions {
+  flex-wrap: nowrap;
+}
+
+.data-table tr[data-selected='true'] > * {
+  background-color: var(--color-accent-soft);
+}
+
 .pipe-sketch {
   container-type: inline-size;
   display: grid;
@@ -13,8 +61,13 @@
   min-block-size: 3.25rem;
 }
 
+.pipe-sketch h5 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.875rem;
+}
+
 .pipe-sketch .pipe-sketch-lane .pipe-sketch-path {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
 }
 
@@ -27,6 +80,7 @@
   justify-items: center;
   gap: var(--space-1);
   align-self: start;
+  padding-block-start: var(--space-3);
 }
 
 .pipe-sketch-pump svg {
@@ -45,12 +99,61 @@
   font-size: 0.875em;
 }
 
+.pipe-sketch .pipe-sketch-segment:not([draggable='true']) {
+  cursor: default;
+}
+
+.pipe-sketch .pipe-sketch-segment[data-selected='true'] {
+  border: 2px solid var(--color-accent-border);
+  background-color: var(--color-accent-soft);
+}
+
+.pipe-sketch .pipe-sketch-segment > ul {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.pipe-sketch .pipe-sketch-segment li[data-excluded='true'] {
+  text-decoration: line-through;
+}
+
+.pipe-sketch-direction > span {
+  color: var(--chart-pump);
+}
+
+.pipe-sketch-branches {
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--space-2);
+}
+
+.pipe-sketch-branches ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pipe-sketch-branches li {
+  display: grid;
+  gap: var(--space-1);
+  border-inline-start: 2px solid var(--color-border-strong);
+  padding-inline-start: var(--space-2);
+}
+
 [data-visual='installation'] {
   container-type: inline-size;
 }
 
 .technical-svg.installation-svg text {
   font-size: 16px;
+}
+
+@container (max-width: 40rem) {
+  .pipe-sketch .pipe-sketch-lane .pipe-sketch-path {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @container (max-width: 24rem) {

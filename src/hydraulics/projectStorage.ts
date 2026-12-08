@@ -1,4 +1,4 @@
-import { lossMethods, type HydraulicProject } from './model';
+import { lossMethods, npshFields, type HydraulicProject } from './model';
 import { lossCatalog } from './referenceData';
 import { diagramKinds, isBoundaryNode } from './diagram';
 
@@ -15,6 +15,14 @@ function choice(value: unknown, values: readonly string[]) {
 
 function numbers(value: Fields, keys: readonly string[]) {
   return keys.every((key) => value[key] === undefined || (typeof value[key] === 'number' && Number.isFinite(value[key])));
+}
+
+function strings(value: Fields, keys: readonly string[]) {
+  return keys.every((key) => value[key] === undefined || typeof value[key] === 'string');
+}
+
+function optionalChoice(value: unknown, values: readonly string[]) {
+  return value === undefined || choice(value, values);
 }
 
 function entries(value: unknown, matches: (item: Fields) => boolean) {
@@ -35,7 +43,9 @@ function isFitting(item: Fields) {
     && lossCatalog.some(({ id }) => id === item.kind)
     && choice(item.method, lossMethods) && choice(item.reference, ['pipe', 'diameter', 'area'])
     && (item.valveCharacteristic === undefined || choice(item.valveCharacteristic, ['linear', 'equal-percentage']))
-    && numbers(item, ['count', 'value', 'referenceFlow', 'referenceSize', 'outletArea', 'laminarCoefficient', 'sizeCoefficient', 'nominalSizeInches', 'coneAngle', 'opening', 'rangeability']);
+    && strings(item, ['catalogId', 'manufacturer', 'article', 'notes'])
+    && optionalChoice(item.componentCategory, ['valve', 'fitting'])
+    && numbers(item, ['count', 'value', 'referenceFlow', 'referenceSize', 'outletArea', 'laminarCoefficient', 'sizeCoefficient', 'nominalSizeInches', 'coneAngle', 'opening', 'rangeability', 'connectionDn']);
 }
 
 export function isLossElement(value: unknown): value is import('./model').LossElement {
@@ -47,7 +57,18 @@ function pipes(value: unknown) {
     && [item.startNode, item.endNode, item.material].every((field) => typeof field === 'string')
     && choice(item.side, ['suction', 'discharge', 'intermediate']) && choice(item.frictionMode, ['auto', 'manual'])
     && (item.frictionCorrelation === undefined || choice(item.frictionCorrelation, ['colebrook', 'churchill', 'haaland', 'swamee-jain']))
-    && numbers(item, ['length', 'diameter', 'roughness', 'startElevation', 'endElevation', 'frictionFactor']) && entries(item.fittings, isFitting));
+    && strings(item, ['roughnessId', 'materialId'])
+    && (item.dimension === undefined || (record(item.dimension) && optionalChoice(item.dimension.mode, ['direct']) && strings(item.dimension, ['recordId'])
+      && numbers(item.dimension, ['outerDiameter', 'wall', 'innerDiameter'])))
+    && numbers(item, ['length', 'diameter', 'roughness', 'elevationChange', 'startElevation', 'endElevation', 'frictionFactor']) && entries(item.fittings, isFitting));
+}
+
+function npsh(value: unknown) {
+  if (!record(value) || !optionalChoice(value.method, ['inlet', 'flange']) || !optionalChoice(value.source, ['soll', 'ist', 'bep', 'manual'])
+    || !optionalChoice(value.inletKind, ['open-tank', 'closed-tank', 'pipe-section'])
+    || !optionalChoice(value.pressureReference, ['absolute', 'gauge']) || !optionalChoice(value.medium, ['water', 'other'])) return false;
+  const { overrides } = value;
+  return overrides === undefined || (record(overrides) && npshFields.every((key) => overrides[key] === null || numbers(overrides, [key])));
 }
 
 function pump(value: unknown) {
@@ -77,7 +98,10 @@ export function parseHydraulicProject(json: string): HydraulicProject | undefine
     || (project.vesselMode !== undefined && !choice(project.vesselMode, ['open-tanks', 'closed-tanks']))
     || (project.loopReference !== undefined && typeof project.loopReference !== 'boolean')
     || (project.loopBoundary !== undefined && !boundary(project.loopBoundary)) || !boundary(project.inlet) || !boundary(project.outlet)
-    || !numbers(project, ['flow', 'pumpElevation', 'specifiedHead']) || !pipes(project.pipes)
+    || !numbers(project, ['flow', 'pumpElevation', 'npshReferenceOffset', 'specifiedHead']) || !pipes(project.pipes)
+    || (project.elevation !== undefined && (!record(project.elevation) || !choice(project.elevation.mode, ['automatic', 'manual'])
+      || !numbers(project.elevation, ['manualHead', 'inletOffset', 'pumpOffset', 'outletOffset'])))
+    || (project.npsh !== undefined && !npsh(project.npsh))
     || (project.diagram !== undefined && !diagram(project.diagram))) return;
 
   const { fluid, resistance, pumpSetup, parallelSetup } = project;
@@ -85,6 +109,7 @@ export function parseHydraulicProject(json: string): HydraulicProject | undefine
     || !numbers(fluid, ['temperature', 'density', 'viscosity', 'vaporPressure', 'atmosphericPressure', 'solidsFraction', 'solidsDensity', 'heatCapacity'])
     || !record(resistance) || !choice(resistance.mode, ['sections', 'quadratic', 'table'])
     || !numbers(resistance, ['coefficient', 'suctionPercent'])
+    || (resistance.suctionPercentEnabled !== undefined && typeof resistance.suctionPercentEnabled !== 'boolean')
     || !entries(resistance.points, (point) => (point.id === undefined || typeof point.id === 'string') && numbers(point, ['flow', 'head']))) return;
 
   if (pumpSetup !== undefined && (!record(pumpSetup) || !pump(pumpSetup.primary)

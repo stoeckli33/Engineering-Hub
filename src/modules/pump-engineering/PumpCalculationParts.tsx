@@ -6,8 +6,8 @@ import { hydraulicFormulas } from './formulas';
 import type { PumpPoint } from './pumpCharacteristics';
 import { formatNumber } from './units';
 
-export function PumpFormulas({ ids }: { ids: readonly string[] }) {
-  return <FormulaPanel compact groups={hydraulicFormulas.filter(({ id }) => ids.includes(id))} title="Formeln und Beschreibung" />;
+export function PumpFormulas({ ids, title = 'Formeln und Beschreibung' }: { ids: readonly string[]; title?: string }) {
+  return <FormulaPanel compact groups={hydraulicFormulas.filter(({ id }) => ids.includes(id))} title={title} />;
 }
 
 export type PumpValue = readonly [label: string, value: number | undefined, unit: string, primary?: boolean];

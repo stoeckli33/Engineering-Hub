@@ -1,3 +1,4 @@
+import { resolveGeodeticElevation } from '../../hydraulics/elevation';
 import type { SystemResult } from './hydraulics';
 import type { HydraulicProject } from './model';
 import { finite } from './specialHydraulics';
@@ -68,26 +69,27 @@ export function pressureStations(project: HydraulicProject, result: SystemResult
   const inlet = result.inlet;
   const outlet = result.outlet;
   const data = [station('Eintritt', 'E', inlet.totalHead, inlet.velocity, inlet.elevation)];
-  if (project.resistance.mode === 'sections' && result.modelledLossHead === result.lossHead && !result.lumpedSuctionHead) {
+  if (project.resistance.mode === 'sections' && result.modelledLossHead === result.lossHead && result.lumpedSuctionHead === undefined) {
+    const geometry = resolveGeodeticElevation(project);
     const pipes = new Map(project.pipes.map((pipe) => [pipe.id, pipe]));
     const pumpAt = result.pipes.findIndex(({ id }) => pipes.get(id)?.side !== 'suction');
     let total = inlet.totalHead;
     for (const [index, pipe] of result.pipes.entries()) {
-      const section = pipes.get(pipe.id);
+      const elevation = geometry.pipeElevations.get(pipe.id);
       if (index === pumpAt) {
         // Energy increases at the pump. Static head at the pump needs a known flange area.
-        const z = project.pumpElevation;
+        const z = geometry.suctionFlangeElevation;
         data.push(station('Pumpe · davor', 'P−', total, undefined, z));
         total += result.head;
         data.push(station('Pumpe · danach', 'P+', total, undefined));
       }
-      data.push(station(pipe.name + ' · Anfang', (index + 1) + 'a', total, pipe.velocity, section?.startElevation));
+      data.push(station(pipe.name + ' · Anfang', (index + 1) + 'a', total, pipe.velocity, elevation?.start));
       total -= pipe.lossHead;
-      data.push(station(pipe.name + ' · Ende', (index + 1) + 'e', total, pipe.velocity, section?.endElevation,
+      data.push(station(pipe.name + ' · Ende', (index + 1) + 'e', total, pipe.velocity, elevation?.end,
         pipe.pipeLossHead, pipe.fittings.reduce((sum, fitting) => sum + fitting.lossHead, 0)));
     }
     if (pumpAt < 0 && result.pipes.length) {
-      data.push(station('Pumpe · davor', 'P−', total, undefined, project.pumpElevation));
+      data.push(station('Pumpe · davor', 'P−', total, undefined, geometry.suctionFlangeElevation));
       data.push(station('Pumpe · danach', 'P+', total + result.head, undefined));
     }
   }

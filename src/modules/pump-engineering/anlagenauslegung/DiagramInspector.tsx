@@ -6,7 +6,7 @@ import type { SystemResult } from '../../../hydraulics/hydraulics';
 import { createHydraulicPump, type Boundary, type HydraulicProject, type PipeSegment } from '../../../hydraulics/model';
 import { formatNumber, units } from '../../../hydraulics/units';
 import { ComponentPicker } from '../ComponentPicker';
-import { FittingEditor, FittingFields } from '../PipeEditor';
+import { FittingEditor, FittingFields } from '../FittingFields';
 import { PumpCurveInputs } from '../PumpCurveEditor';
 import { PumpFieldRow } from '../PumpFieldRow';
 import { QuantityField } from '../QuantityField';

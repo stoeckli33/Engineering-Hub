@@ -85,21 +85,8 @@
   border-color: var(--color-accent);
   color: var(--color-accent);
 }
-.pump-installation {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: var(--space-3);
-  align-items: start;
-}
-.pump-installation figure { display: grid; justify-items: start; gap: var(--space-1); }
-.pump-project-inputs { container-type: inline-size; }
-.pump-installation-column { display: grid; align-content: start; gap: var(--space-3); min-inline-size: 0; }
-.pump-installation-formulas .formula-panel { padding: var(--space-2); }
-@container (max-width: 37rem) {
-  .pump-installation { grid-template-columns: minmax(0, 1fr); }
-  .pump-installation-column { display: contents; }
-  .pump-installation-conditions { grid-row: 2; }
-}
+.pump-installation-visual { display: grid; justify-items: start; margin: 0; }
+.pump-linked-value { color: var(--color-warning); font-weight: 650; margin: 0; }
 .technical-svg.pump-context-sketch { max-inline-size: 22rem; }
 .pump-triangles {
   display: grid;
@@ -115,16 +102,27 @@
 .pump-goal-sketch { justify-self: start; max-inline-size: 18rem; }
 .technical-svg.installation-svg { max-block-size: 9rem; }
 
-.data-table .pump-curve-entry :is(th, td) { padding: var(--space-1); }
+.pump-curve-scroll { min-inline-size: 0; max-inline-size: 100%; overflow-x: auto; }
+.pump-curve-scroll .data-table .pump-curve-entry { display: table; min-inline-size: 37.5rem; }
+.pump-curve-scroll .pump-curve-entry caption { display: table-caption; }
+.pump-curve-scroll .pump-curve-entry thead { display: table-header-group; position: static; inline-size: auto; block-size: auto; clip-path: none; }
+.pump-curve-scroll .pump-curve-entry tbody { display: table-row-group; }
+.pump-curve-scroll .pump-curve-entry :is(thead, tbody) tr { display: table-row; }
+.pump-curve-scroll .data-table .pump-curve-entry :is(th, td) { display: table-cell; padding: var(--space-1); vertical-align: middle; }
+.pump-curve-scroll .pump-curve-entry thead th { white-space: nowrap; overflow-wrap: normal; }
+.pump-curve-point-column { inline-size: 3rem; }
+.pump-curve-action-column { inline-size: 3.9rem; }
+.pump-curve-entry col[data-curve-column='flow'] { inline-size: 7rem; }
+.pump-curve-entry col[data-curve-column='efficiency'] { inline-size: 4rem; }
+.pump-curve-entry col[data-curve-column='required'] { inline-size: 8.5rem; }
+.pump-curve-entry col[data-curve-column='shaft'] { inline-size: 5.75rem; }
+.pump-curve-heading { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.pump-curve-symbol sub { font-size: 0.75em; vertical-align: sub; }
+.pump-curve-heading .field-control { flex: none; inline-size: 3.5rem; min-inline-size: 0; min-block-size: 2.25rem; padding: var(--space-1); }
+.pump-curve-entry th[data-curve-column='flow'] select { inline-size: 4.5rem; }
 .pump-curve-entry td .field-control { min-block-size: 2.25rem; padding: var(--space-1); }
 .pump-curve-entry td .button { min-block-size: 2.25rem; min-inline-size: 2.25rem; padding: var(--space-1); }
-.pump-curve-entry .data-cell-label { font-size: 0.75rem; }
-
-@container (max-width: 41rem) {
-  .data-table .pump-curve-entry tbody tr {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.1rem), 1fr));
-  }
-}
+.pump-curve-entry .data-cell-label { display: none; }
 
 .technical-visual {
   min-inline-size: 0;

@@ -81,26 +81,34 @@ export const hydraulicFormulas: FormulaGroup[] = [
       ['H₁, H₂', 'Förderhöhe am ähnlichen Punkt', 'm'], ['P₁, P₂', 'Leistung am ähnlichen Punkt', 'W'], q, ['H_Ähnl', 'Förderhöhe auf der Ähnlichkeitsparabel', 'm']],
     note: 'Für gleiches Laufrad, gleiche Dichte und näherungsweise gleichen Wirkungsgrad. Der Anlagenbetriebspunkt verschiebt sich abhängig von der Anlagenkennlinie.' },
 { id: 'npsh-inlet', title: 'Verfügbarer NPSH aus Eintrittsdaten', expressions: [
-    [eq(sub('NPSH', 'A'), fraction(row(sub('p', 'e'), o('−'), sub('p', 'd')), rhog)),
-      row(o('+'), fraction(square(sub('v', 'e')), g2)), row(o('+'), sub('z', 'e'), o('−'), sub('z', 's')), row(o('−'), sub('ΣH', 'v,S'))],
-  ], variables: [['NPSHₐ', 'NPSH vorhanden am Saugflansch', 'm'], ['pₑ, p_d', 'Absoluter Eintritts- und Dampfdruck', 'Pa'],
+    [eq(sub('NPSH', 'S'), fraction(row(sub('p', 'e'), o('−'), sub('p', 'd')), rhog)),
+      row(o('+'), fraction(square(sub('v', 'e')), g2)), row(o('+'), o('('), sub('z', 'e'), o('−'), sub('z', 's'), o(')')), row(o('−'), sub('ΣH', 'v,S'))],
+  ], variables: [['NPSHₛ', 'NPSH vorhanden am Saugstutzen', 'm'], ['pₑ, p_d', 'Absoluter Eintritts- und Dampfdruck', 'Pa'],
     ['vₑ', 'Eintrittsgeschwindigkeit', 'm/s'], ['zₑ, zₛ', 'Eintritts- und Flanschhöhe mit gleichem Datum', 'm'],
     ['ΣHᵥ,S', 'Verluste bis zum Saugflansch', 'm'], rho, g],
     explanation: 'Beim offenen Behälter entspricht pₑ dem absoluten Atmosphärendruck. In die Verlustsumme gehen nur die Saugabschnitte ein.' },
   { id: 'npsh-flange', title: 'Verfügbarer NPSH am Saugflansch', expressions: [
-    [eq(sub('NPSH', 'A'), fraction(row(sub('p', 's'), o('−'), sub('p', 'd')), rhog)), row(o('+'), fraction(square(sub('v', 's')), g2))],
-  ], variables: [['NPSHₐ', 'NPSH vorhanden am Saugflansch', 'm'], ['pₛ, p_d', 'Absoluter Saugflansch- und Dampfdruck', 'Pa'],
+    [eq(sub('NPSH', 'S'), fraction(row(sub('p', 's'), o('−'), sub('p', 'd')), rhog)), row(o('+'), fraction(square(sub('v', 's')), g2))],
+  ], variables: [['NPSHₛ', 'NPSH vorhanden am Saugstutzen', 'm'], ['pₛ, p_d', 'Absoluter Saugflansch- und Dampfdruck', 'Pa'],
     ['vₛ', 'Geschwindigkeit am Saugflansch', 'm/s'], rho, g],
     explanation: 'Der gemessene Saugdruck erfasst die vorgeschalteten Verluste bereits.' },
+  { id: 'npsh-reference', title: 'Korrektur auf die NPSH-Bezugsebene', expressions: [
+    eq(sub('Δz', 'ref'), row(sub('z', 's'), o('−'), sub('z', 'ref'))),
+    eq(sub('NPSH', 'A'), row(sub('NPSH', 'S'), o('+'), sub('Δz', 'ref'))),
+  ], variables: [['Δzᵣₑf', 'Saugstutzenhöhe minus Höhe der NPSH-Bezugsebene', 'm']] },
   { id: 'npsh-comparison', title: 'Abstand zum erforderlichen NPSH', expressions: [
     eq(i('ΔNPSH'), row(sub('NPSH', 'A'), o('−'), sub('NPSH', 'R'))),
+  ], variables: [['NPSHₐ', 'NPSH vorhanden auf der Bezugsebene', 'm'], ['NPSHᵣ', 'Erforderlicher NPSH laut Hersteller', 'm'],
+    ['ΔNPSH', 'Differenz zum erforderlichen NPSH', 'm']],
+    explanation: 'Vergleiche Werte bei gleichem Volumenstrom, gleicher Pumpenkonfiguration und am gleichen Höhenbezug.' },
+  { id: 'npsh-3', title: 'Abstand zum NPSH₃', expressions: [
     eq(sub('ΔNPSH', '3'), row(sub('NPSH', 'A'), o('−'), sub('NPSH', '3'))),
-  ], variables: [['NPSHᵣ', 'Erforderlicher NPSH laut Hersteller', 'm'], ['ΔNPSH', 'Differenz zum erforderlichen NPSH', 'm'],
+  ], variables: [
     ['NPSH₃', 'Kennlinienwert bei 3 % Förderhöhenabfall der ersten Stufe', 'm'], ['ΔNPSH₃', 'Differenz zum NPSH₃-Wert', 'm']],
     explanation: 'Vergleiche Werte bei gleichem Volumenstrom, gleicher Pumpenkonfiguration und am gleichen Höhenbezug.' },
   { id: 'npsh-height', title: 'Theoretisch maximal zulässige Aufstellhöhe', expressions: [
     [eq(sub('z', 's,max'), sub('z', 'e')), row(o('+'), fraction(row(sub('p', 'e'), o('−'), sub('p', 'd')), rhog)),
-      row(o('+'), fraction(square(sub('v', 'e')), g2)), row(o('−'), sub('ΣH', 'v,S')), row(o('−'), sub('NPSH', 'R'))],
+      row(o('+'), fraction(square(sub('v', 'e')), g2)), row(o('−'), sub('ΣH', 'v,S')), row(o('+'), sub('Δz', 'ref')), row(o('−'), sub('NPSH', 'R'))],
   ], variables: [['zₛ,max', 'Saugflanschhöhe beim Erreichen des erforderlichen NPSH', 'm']],
     explanation: 'Grenzfall bei Gleichheit von vorhandenem und erforderlichem NPSH. Gültig für die angesetzten Saugverluste.' },
   { id: 'pressure', title: 'Statischer Druck und Totalenergie', expressions: [eq(sub('p', 'dyn'), fraction(row(i('ρ'), square(i('v'))), n(2))),

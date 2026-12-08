@@ -1,4 +1,5 @@
 import { hasFixedLoss } from './curve';
+import { effectivePipeElevationChange } from '../../hydraulics/elevation';
 import { calculateSystem } from './hydraulics';
 import { bisect } from './inverse';
 import { solveLocal } from './localHydraulics';
@@ -9,7 +10,7 @@ const reference = { kind: 'open-tank', elevation: 0, pressureReference: 'gauge' 
 const sections = { mode: 'sections' as const, points: [] };
 
 function branchProject(project: HydraulicProject, branch: ParallelBranch): HydraulicProject {
-  return { ...project, inlet: reference, outlet: branch.outlet ?? reference, layout: branch.outlet ? 'open-path' : 'closed-loop', target: 'head', pipes: branch.pipes, resistance: sections };
+  return { ...project, elevation: undefined, inlet: reference, outlet: branch.outlet ?? reference, layout: branch.outlet ? 'open-path' : 'closed-loop', target: 'head', pipes: branch.pipes, resistance: sections };
 }
 
 function isQuadratic(pipes: PipeSegment[]) {
@@ -22,8 +23,18 @@ export function solveParallel(project: HydraulicProject, branches: readonly Para
     return { message: 'Für das Netz werden mindestens zwei Zweige mit gleichartiger Bilanzgrenze benötigt.' };
   }
   const separateOutlets = Boolean(branches[0].outlet);
+  if (!separateOutlets) {
+    const branchRises = branches.flatMap(({ pipes }) => {
+      const rises = pipes.filter(({ enabled }) => enabled).map(effectivePipeElevationChange);
+      return rises.length && rises.every((rise) => rise !== undefined && Number.isFinite(rise))
+        ? [rises.reduce<number>((sum, rise) => sum + rise!, 0)] : [];
+    });
+    if (branchRises.some((rise) => Math.abs(rise - branchRises[0]) > 1e-8)) {
+      return { message: 'Parallele Zweige zwischen gemeinsamen Knoten müssen dieselbe Höhendifferenz haben.' };
+    }
+  }
   const trunk: HydraulicProject = { ...project, target: 'head', resistance: project.resistance.mode === 'sections' ? project.resistance : sections,
-    ...(separateOutlets ? { layout: 'closed-loop', inlet: reference, outlet: reference } as const : {}) };
+    ...(separateOutlets ? { layout: 'closed-loop', inlet: reference, outlet: reference, elevation: undefined } as const : {}) };
   const models = branches.map((branch) => branchProject(project, branch));
   if ([trunk, ...models].some(hasFixedLoss)) return { message: 'Parallele Zweige benötigen strömungsabhängige Verluste.' };
   const max = 'flow' in drive ? drive.flow : drive.maximum;
@@ -38,7 +49,7 @@ export function solveParallel(project: HydraulicProject, branches: readonly Para
 
   function atFlow(flow: number) {
     const common = calculateSystem({ ...trunk, flow });
-    const base = separateOutlets ? calculateSystem({ ...project, target: 'head', layout: 'open-path', flow, outlet: reference, pipes: [], resistance: sections }).result : undefined;
+    const base = separateOutlets ? calculateSystem({ ...project, target: 'head', layout: 'open-path', elevation: undefined, flow, outlet: reference, pipes: [], resistance: sections }).result : undefined;
     if (!common.result || (separateOutlets && !base)) return;
     const branchHeads = models.map((model) => calculateSystem({ ...model, flow }).result?.head);
     if (branchHeads.some((head) => head === undefined)) return;

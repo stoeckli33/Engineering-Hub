@@ -1,9 +1,13 @@
 import { Button } from '../../components/Button';
-import { CalculationTemplate } from '../../components/CalculationTemplate';
-import { InputSection, SelectField } from '../../components/FormFields';
-import { newId, type HydraulicProject, type ResistancePoint } from './model';
+import { FormulaPanel } from '../../components/FormulaPanel';
+import { SelectField } from '../../components/FormFields';
+import type { SystemResult } from './hydraulics';
+import { InstallationVisual } from './InstallationVisuals';
+import { isLumpedSuctionActive, newId, type HydraulicProject, type ResistancePoint } from './model';
+import { PipeEditor } from './PipeEditor';
 import { PumpFieldRow } from './PumpFieldRow';
 import { QuantityField } from './QuantityField';
+import { resistanceFormulas } from './resistanceFormulas';
 import { units } from './units';
 import { useValidationFields } from './validationFields';
 
@@ -16,19 +20,12 @@ export function ResistanceEditor({ resistance, onChange }: { resistance: Resista
   }
 
   return (
-    <InputSection title="Widerstandsmodell">
+    <div className="pump-stack">
       <SelectField label="Verlustberechnung" error={validation.error('resistance.mode')} value={resistance.mode} onChange={(event) => onChange({ ...resistance, mode: event.currentTarget.value as Resistance['mode'] })}>
-        <option value="sections">Rohre und Einbauten</option>
+        <option value="sections">Rohrabschnitte, Armaturen und Formstücke</option>
         <option value="quadratic">Widerstandskoeffizient K</option>
         <option value="table">Verlustkennlinie aus Tabelle</option>
       </SelectField>
-      {resistance.mode === 'sections' && (
-        <details className="pump-disclosure pipe-wide" open={validation.has('resistance.suctionPercent') || undefined}>
-          <summary>Ergänzungen zu den Saugverlusten</summary>
-          <CalculationTemplate inputTitle={false} inputs={<QuantityField label="Saugseitiger Verlust in % der Druckseitenverluste" field="resistance.suctionPercent" description="Ein eingetragener Prozentsatz ersetzt die detaillierten Saugverluste. Leerlassen für die Berechnung aller Rohrabschnitte." value={resistance.suctionPercent} onValue={(suctionPercent) => onChange({ ...resistance, suctionPercent })} />}
-            onReset={() => onChange({ ...resistance, suctionPercent: undefined })} />
-        </details>
-      )}
       {resistance.mode === 'quadratic' && (
         <PumpFieldRow fields={['resistance.coefficient']}>
           <QuantityField label="Widerstandskoeffizient K" field="resistance.coefficient" description="Hᵥ = K·Q² bei konstantem quadratischem Widerstand." value={resistance.coefficient} units={units.quadratic} onValue={(coefficient) => onChange({ ...resistance, coefficient })} />
@@ -52,6 +49,45 @@ export function ResistanceEditor({ resistance, onChange }: { resistance: Resista
           </div>
         </div>
       )}
-    </InputSection>
+    </div>
   );
+}
+
+function LumpedSuctionLoss({ resistance, onChange }: {
+  resistance: Resistance; onChange: (resistance: Resistance) => void;
+}) {
+  const active = isLumpedSuctionActive(resistance);
+  const sections = resistance.mode === 'sections';
+  return <details className="pump-disclosure">
+    <summary>Alternatives Widerstandsmodell – pauschale Saugverluste
+      {active && <span className="pump-summary-description field-description">Aktiv</span>}
+    </summary>
+    <div className="pump-stack">
+      <p className="field-description">Diese Einstellung ersetzt die detaillierte Berechnung der saugseitigen Verluste durch einen prozentualen Anteil der druckseitigen Verlusthöhe.</p>
+      <label className="pipe-inline-control">
+        <input type="checkbox" checked={active} disabled={!sections}
+          onChange={(event) => onChange({ ...resistance, suctionPercentEnabled: event.currentTarget.checked })} />
+        Pauschale Saugverluste verwenden
+      </label>
+      {!sections && <p className="field-description">Diese Einstellung ist für die detaillierte Verlustberechnung verfügbar.</p>}
+      {active && <QuantityField label="Anteil der druckseitigen Verlusthöhe in %" field="resistance.suctionPercent"
+        value={resistance.suctionPercent} onValue={(suctionPercent) => onChange({ ...resistance, suctionPercent })} />}
+    </div>
+  </details>;
+}
+
+export function ResistanceSettings({ project, result, onChange }: {
+  project: HydraulicProject; result?: SystemResult; onChange: (project: HydraulicProject) => void;
+}) {
+  const { resistance } = project;
+  const updateResistance = (resistance: Resistance) => onChange({ ...project, resistance });
+  return <div className="pump-stack">
+    <PipeEditor pipes={project.pipes} sketch={project} systemResult={result} onChange={(pipes) => onChange({ ...project, pipes })}
+      setup={{
+        inputs: <ResistanceEditor resistance={resistance} onChange={updateResistance} />,
+        visual: <InstallationVisual project={project} result={result} permanent />,
+        formulas: <FormulaPanel groups={resistanceFormulas(resistance, project.pipes)} title="Formeln & Beschreibung" compact />,
+      }} />
+    <LumpedSuctionLoss resistance={resistance} onChange={updateResistance} />
+  </div>;
 }

@@ -1,7 +1,7 @@
 import { bindFittings, connectDiagramNodes, diagramBoundary, findFitting, isBoundaryNode, type BoundarySlot, type DiagramKind, type DiagramNode } from '../../../hydraulics/diagram';
 import { newId, type Boundary, type HydraulicProject, type LossElement, type PipeSegment } from '../../../hydraulics/model';
 import { createFitting } from '../../../hydraulics/referenceData';
-import { createProject } from '../project';
+import { createProject } from '../projectDefaults';
 
 export const nodeKinds: Record<DiagramKind, [label: string, short: string]> = {
   'open-tank': ['Offener Behälter', 'B'], 'closed-tank': ['Geschlossener Behälter', 'B'], 'pressure-boundary': ['Druckrandbedingung', 'D'],

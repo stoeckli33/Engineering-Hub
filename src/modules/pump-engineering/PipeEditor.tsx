@@ -1,22 +1,25 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputField, InputSection, SelectField } from '../../components/FormFields';
 import { DataTable } from '../../components/ToolContent';
+import { effectivePipeElevationChange } from '../../hydraulics/elevation';
+import { findAdjacentReferencePipe } from '../../hydraulics/fittingReferenceValues';
+import { effectivePipeDiameter, pipeDimensionRecord } from '../../hydraulics/pipeReferenceValues';
 import { TraceResult } from './CalculationPreview';
-import { ComponentPicker, SaveComponent } from './ComponentPicker';
-import { analyzePipe, type FittingResult, type PipeResult, type SystemResult } from './hydraulics';
-import { FittingVisual, PipeVisual } from './InstallationVisuals';
-import { createPipe, newId, type HydraulicProject, type LossElement, type PipeSegment } from './model';
-import { positionPipe } from './pipeOrder';
+import { analyzePipe, type PipeResult, type SystemResult } from './hydraulics';
+import { PipeVisual } from './InstallationVisuals';
+import { createPipe, isLumpedSuctionActive, type HydraulicProject, type PipeSegment } from './model';
+import { duplicatePipe, pipeOrderConflicts, positionPipe } from './pipeOrder';
+import { PipeDimensionField, PipeMaterialField, PipeRoughnessField, PipeRoughnessOverride } from './PipeReferenceFields';
 import { PipeSketch } from './PipeSketch';
-import { PumpFormulas, PumpValues } from './PumpCalculationParts';
-import { PumpFieldRow } from './PumpFieldRow';
-import { createFitting, lossCatalog } from './referenceData';
+import { PumpValues } from './PumpCalculationParts';
 import { QuantityField } from './QuantityField';
 import { finite } from './specialHydraulics';
+import { SystemFittingEditor } from './SystemFittingEditor';
 import { formatNumber, units } from './units';
-import { useValidationFields } from './validationFields';
+import { useValidationFields, ValidationFields } from './validationFields';
+
 
 const sideLabels = {
   suction: 'Saugseite',
@@ -24,288 +27,147 @@ const sideLabels = {
   intermediate: 'Zwischenleitung',
 } satisfies Record<PipeSegment['side'], string>;
 
-const methodLabels = {
-  zeta: 'Verlustbeiwert ζ',
-  pressure: 'Vorgegebener Druckverlust Δpᵥ',
-  head: 'Vorgegebene Verlusthöhe Hᵥ',
-  coefficient: 'Quadratischer Widerstandskoeffizient K',
-  diffuser: 'Diffusorgütegrad η',
-  kv: 'Durchflusskoeffizient Kv [m³/h bei 1 bar]',
-  cv: 'Durchflusskoeffizient Cv (US)',
-  'pressure-at-flow': 'Druckverlust am Referenzvolumenstrom',
-  'sudden-expansion': 'Plötzliche Erweiterung (Borda–Carnot)',
-  crane: 'Äquivalente Länge L_eq/D (Crane)',
-  hooper: 'Hooper 2-K',
-  darby: 'Darby 3-K',
-  contraction: 'Verengung nach Crane',
-  'gradual-expansion': 'Konische Erweiterung nach Crane',
-  'valve-position': 'Regelventil nach Öffnung und Kennlinie',
-} satisfies Record<LossElement['method'], string>;
+const flowRegimes: Record<PipeResult['regime'], string> = {
+  stagnant: 'Stillstand', laminar: 'Laminar', transition: 'Übergangsbereich', turbulent: 'Turbulent',
+};
 
-const methodUnits = {
-  zeta: units.number,
-  pressure: units.pressure,
-  head: units.length,
-  coefficient: units.quadratic,
-  diffuser: units.percent,
-  kv: units.number,
-  cv: units.number,
-  'pressure-at-flow': units.pressure,
-  'sudden-expansion': units.number,
-  crane: units.number,
-  hooper: units.number,
-  darby: units.number,
-  contraction: units.number,
-  'gradual-expansion': units.number,
-  'valve-position': units.number,
-} satisfies Record<LossElement['method'], typeof units.number>;
-
-const millimetresFirst = [...units.length].reverse();
-
-interface FittingFieldsProps {
-  fitting: LossElement;
-  result?: FittingResult;
-  onChange: (fitting: LossElement) => void;
-  compact?: boolean;
-}
-
-export function FittingFields({ fitting, result, onChange, compact }: FittingFieldsProps) {
-  const validation = useValidationFields();
-  const field = `fitting.${fitting.id}`;
-  const catalogEntry = lossCatalog.find((item) => item.id === fitting.kind);
-  const { method } = fitting;
-  const geometryOnly = method === 'sudden-expansion' || method === 'contraction' || method === 'gradual-expansion';
-  const needsOutlet = method === 'diffuser' || geometryOnly;
-  const needsAngle = method === 'contraction' || method === 'gradual-expansion';
-  const coefficientLabel = method === 'hooper' ? 'K∞' : method === 'darby' ? 'Kᵢ' : method === 'valve-position' ? 'Kvs bei voller Öffnung' : methodLabels[method];
-
-  function changeValue(value: number | undefined) {
-    const changedCatalogValue = catalogEntry?.source === fitting.source && value !== (catalogEntry?.defaults?.value ?? catalogEntry?.zeta);
-    onChange({ ...fitting, value, source: changedCatalogValue ? '' : fitting.source });
-  }
-
-  function changeMethod(next: LossElement['method']) {
-    const catalogDefaults = next === catalogEntry?.method ? catalogEntry.defaults : undefined;
-    onChange({ ...fitting, method: next,
-      laminarCoefficient: undefined, sizeCoefficient: undefined,
-      coneAngle: next === 'contraction' ? Math.PI : undefined,
-      value: undefined,
-      source: next === catalogEntry?.method ? catalogEntry.source ?? '' : '', ...catalogDefaults });
-  }
-
-  function changeParameter(key: 'laminarCoefficient' | 'sizeCoefficient', value: number | undefined) {
-    const changedPreset = fitting.source === catalogEntry?.source && value !== catalogEntry?.defaults?.[key];
-    onChange({ ...fitting, [key]: value, source: changedPreset ? '' : fitting.source });
-  }
-
-  const state = validation.has(field + '.') ? 'invalid' : result ? 'valid' : 'pending';
-  const inputs = <InputSection title={fitting.name || 'Verlustelement'}>
-      <PumpFieldRow fields={[`${field}.count`, `${field}.value`]}>
-      <QuantityField label="Anzahl" field={`${field}.count`} value={fitting.count} onValue={(count) => onChange({ ...fitting, count })} />
-      <SelectField
-        label="Verlustansatz"
-        value={fitting.method}
-        onChange={(event) => changeMethod(event.currentTarget.value as LossElement['method'])}
-      >
-        {Object.entries(methodLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-      </SelectField>
-      {!geometryOnly && <QuantityField key={method} label={coefficientLabel} field={`${field}.value`} value={fitting.value} units={methodUnits[method]} onValue={changeValue} />}
-      </PumpFieldRow>
-      {(method === 'hooper' || method === 'darby') && <PumpFieldRow fields={[`${field}.laminarCoefficient`, `${field}.sizeCoefficient`, `${field}.nominalSizeInches`]}>
-        <QuantityField label="K₁" field={`${field}.laminarCoefficient`} value={fitting.laminarCoefficient} onValue={(value) => changeParameter('laminarCoefficient', value)} />
-        {method === 'darby' && <>
-          <QuantityField label="K_d" field={`${field}.sizeCoefficient`} value={fitting.sizeCoefficient} onValue={(value) => changeParameter('sizeCoefficient', value)} />
-          <QuantityField label="Nennweite NPS in Zoll" field={`${field}.nominalSizeInches`} value={fitting.nominalSizeInches} onValue={(nominalSizeInches) => onChange({ ...fitting, nominalSizeInches })} />
-        </>}
-      </PumpFieldRow>}
-      {fitting.method === 'pressure-at-flow' && <QuantityField label="Referenzvolumenstrom Q_ref" field={`${field}.referenceFlow`}
-        value={fitting.referenceFlow} units={units.flow} onValue={(referenceFlow) => onChange({ ...fitting, referenceFlow })} />}
-      {method === 'valve-position' && <PumpFieldRow fields={[`${field}.opening`, `${field}.valveCharacteristic`, `${field}.rangeability`]}>
-        <QuantityField label="Ventilöffnung" units={units.percent} field={`${field}.opening`} value={fitting.opening} onValue={(opening) => onChange({ ...fitting, opening })} />
-        <SelectField label="Herstellerkennlinie" value={fitting.valveCharacteristic ?? ''} onChange={(event) => onChange({ ...fitting, valveCharacteristic: (event.currentTarget.value || undefined) as LossElement['valveCharacteristic'] })}>
-          <option value="">Kennlinie wählen</option><option value="linear">Linear</option><option value="equal-percentage">Gleichprozentig</option>
-        </SelectField>
-        {fitting.valveCharacteristic === 'equal-percentage' && <QuantityField label="Stellverhältnis R" field={`${field}.rangeability`} value={fitting.rangeability} onValue={(rangeability) => onChange({ ...fitting, rangeability })} />}
-      </PumpFieldRow>}
-      <details className="pump-disclosure pipe-wide"><summary>Ergänzungen zum Einbau</summary>
-        <div className="pump-compact-fields">
-      <InputField label="Bezeichnung des Verlustelements" value={fitting.name} onChange={(event) => onChange({ ...fitting, name: event.currentTarget.value })} />
-      <InputField label="Verlustelement aktiviert" type="checkbox" checked={fitting.enabled} onChange={(event) => onChange({ ...fitting, enabled: event.currentTarget.checked })} />
-      <InputField label="Quelle des Verlustwerts" placeholder="Zum Beispiel Datenblatt oder eigene Messung" value={fitting.source} onChange={(event) => onChange({ ...fitting, source: event.currentTarget.value })} />
-      <SelectField label="Bezug der Geschwindigkeit" value={fitting.reference} onChange={(event) => onChange({ ...fitting, reference: event.currentTarget.value as LossElement['reference'], referenceSize: undefined })}>
-        <option value="pipe">Innendurchmesser dieses Abschnitts</option>
-        <option value="diameter">Eigener Bezugsdurchmesser</option>
-        <option value="area">Eigener Bezugsquerschnitt</option>
-      </SelectField>
-      <SaveComponent key={fitting.id} fitting={fitting} />
-        </div>
-      </details>
-      {(fitting.reference !== 'pipe' || needsOutlet) && <PumpFieldRow fields={[`${field}.referenceSize`, `${field}.outletArea`]}>
-      {fitting.reference === 'diameter' && (
-        <QuantityField label="Bezugsdurchmesser" field={`${field}.referenceSize`} value={fitting.referenceSize} units={millimetresFirst} onValue={(referenceSize) => onChange({ ...fitting, referenceSize })} />
-      )}
-      {fitting.reference === 'area' && (
-        <QuantityField label="Bezugsquerschnitt" field={`${field}.referenceSize`} value={fitting.referenceSize} units={units.area} onValue={(referenceSize) => onChange({ ...fitting, referenceSize })} />
-      )}
-      {needsOutlet && (
-        <QuantityField label={fitting.method === 'diffuser' ? 'Diffusor-Austrittsquerschnitt' : 'Austrittsquerschnitt'} field={`${field}.outletArea`} value={fitting.outletArea} units={units.area} onValue={(outletArea) => onChange({ ...fitting, outletArea })} />
-      )}
-      {needsAngle && <QuantityField label="Gesamter Öffnungswinkel" field={`${field}.coneAngle`} value={fitting.coneAngle}
-        units={units.angle} onValue={(coneAngle) => onChange({ ...fitting, coneAngle })} />}
-      </PumpFieldRow>}
-    </InputSection>;
-  if (compact) return inputs;
-  return <CalculationTemplate resultsBelowInputs visual={<FittingVisual fitting={fitting} result={result} />}
-    onReset={() => { const initial = createFitting(fitting.kind); onChange({ ...initial, id: fitting.id, enabled: fitting.enabled, name: fitting.name }); }}
-    formulas={<PumpFormulas ids={['loss']} />} results={<PumpValues state={state} values={[
-      ['Verlusthöhe des Einbaus', result?.lossHead, 'm', true], ['Druckverlust des Einbaus', result ? result.pressureLoss / 1000 : undefined, 'kPa'],
-    ]} />} status={<CalculationStatus state={state}>{state === 'invalid' ? 'Prüfe die Angaben zum Einbau.'
-      : result ? 'Der Verlust ist am gewählten Bezugsquerschnitt ausgewertet.' : fitting.enabled ? 'Der Einbau benötigt gültige Rohr- und Strömungsdaten.' : 'Der Einbau ist deaktiviert.'}</CalculationStatus>}
-    trace={result && <div className="pump-stack">{result.trace.map((step) => <TraceResult key={step.label} step={step} state={state} />)}</div>}
-    inputs={inputs} />;
-}
-
-interface FittingEditorProps {
-  fittings: LossElement[];
-  result?: PipeResult;
-  onChange: (fittings: LossElement[]) => void;
-  fittingMove?: { destinations: readonly PipeSegment[]; move: (id: string, destination: string) => void };
-  compact?: boolean;
-}
-
-export function FittingEditor({ fittings, result, onChange, fittingMove, compact }: FittingEditorProps) {
-  const validation = useValidationFields();
-  const [addedId, setAddedId] = useState<string>();
-
-  return (
-    <div className="pump-stack" data-fitting-editor tabIndex={-1}>
-      <h3>Einbauten und Einzelverluste</h3>
-      <ComponentPicker onPick={(fitting) => { setAddedId(fitting.id); onChange([...fittings, fitting]); }} />
-      {fittings.length > 0 && <DataTable caption="Widerstandsbeiwerte der Einbauten">
-        <thead><tr><th scope="col">Komponente</th><th scope="col">Anzahl</th><th scope="col">ζ</th><th scope="col">Σζ am Rohr</th></tr></thead>
-        <tbody>{fittings.map((fitting) => {
-          const calculated = result?.fittings.find(({ id }) => id === fitting.id);
-          const zeta = calculated?.zeta ?? (fitting.method === 'zeta' ? fitting.value : undefined);
-          const atPipe = fitting.enabled && finite(zeta) && finite(fitting.count)
-            ? calculated && result ? zeta * fitting.count * (result.area / calculated.referenceArea) ** 2
-              : fitting.reference === 'pipe' ? zeta * fitting.count : undefined : undefined;
-          return <tr key={fitting.id}><th scope="row">{fitting.name}</th><td>{fitting.count ?? '–'}</td><td>{finite(zeta) ? formatNumber(zeta) : '–'}</td><td>{finite(atPipe) ? formatNumber(atPipe) : '–'}</td></tr>;
-        })}</tbody>
-        <tfoot><tr><th scope="row" colSpan={3}>Gesamt am Rohr</th><td>{finite(result?.fittingZeta ?? undefined) ? formatNumber(result!.fittingZeta!) : '–'}</td></tr></tfoot>
-      </DataTable>}
-      {fittings.map((fitting, index) => (
-        <details className="pump-disclosure" key={fitting.id} open={fitting.id === addedId || validation.has(`fitting.${fitting.id}.`) || undefined}>
-          <summary>{fitting.name || `Einbau ${index + 1}`} · {validation.has(`fitting.${fitting.id}.`) ? 'Eingabe prüfen' : fitting.enabled ? 'aktiv' : 'deaktiviert'}</summary>
-          <div className="pump-stack">
-            <FittingFields compact={compact} fitting={fitting} result={result?.fittings.find(({ id }) => id === fitting.id)} onChange={(next) => onChange(fittings.map((item) => item.id === fitting.id ? next : item))} />
-            {fittingMove && fittingMove.destinations.length > 0 && <SelectField label="Einbau in Rohrabschnitt verschieben" value=""
-              onChange={(event) => fittingMove.move(fitting.id, event.currentTarget.value)}>
-              <option value="">Zielabschnitt auswählen</option>
-              {fittingMove.destinations.map((destination) => <option key={destination.id} value={destination.id}>
-                {destination.name || 'Rohrabschnitt'} · {sideLabels[destination.side]}
-              </option>)}
-            </SelectField>}
-            <div className="pump-actions">
-              <Button variant="secondary" onClick={() => onChange(fittings.filter((item) => item.id !== fitting.id))} aria-label={`${fitting.name || `Einbau ${index + 1}`} entfernen`}>Einbau entfernen</Button>
-            </div>
-          </div>
-        </details>
-      ))}
-    </div>
-  );
-}
-
-function PipeFields({ pipe, onChange, result, fittingMove, localOnly, fixedTopology }: {
-  pipe: PipeSegment; onChange: (pipe: PipeSegment) => void; result?: PipeResult; fittingMove?: FittingEditorProps['fittingMove']; localOnly?: boolean; fixedTopology?: boolean;
+function PipeFields({ pipe, onChange, result, localOnly, fixedTopology, connectionIssue, allowSideChange }: {
+  pipe: PipeSegment; onChange: (pipe: PipeSegment) => void; result?: PipeResult;
+  localOnly: boolean; fixedTopology: boolean; connectionIssue: boolean; allowSideChange: boolean;
 }) {
   const field = `pipe.${pipe.id}`;
   const validation = useValidationFields();
-  const state = validation.has(field + '.') ? 'invalid' : result ? 'valid' : 'pending';
+  const issue = validation.has(field + '.') || pipe.fittings.some(({ id }) => validation.has(`fitting.${id}.`));
+  const invalidGeometry = validation.error(`${field}.elevationChange`);
+  const state = pipe.enabled && (invalidGeometry || (issue && !result)) ? 'invalid' : result ? 'valid' : 'pending';
   const trace = result?.trace ?? [];
-  return (
+  const status = !pipe.enabled ? 'Der Rohrabschnitt ist deaktiviert.'
+    : invalidGeometry ? 'Prüfe die Höhendifferenz des Rohrabschnitts.'
+    : issue && !result ? 'Prüfe die Angaben des Rohrabschnitts und seiner Bauteile.'
+    : result?.regime === 'transition' ? 'Der Wert im Übergangsbereich ist eine Näherung.'
+    : localOnly ? 'Lokale Auswertung am Projektvolumenstrom.'
+    : result ? 'Abschnittsverluste sind am Projektvolumenstrom berechnet.'
+    : 'Für die Auswertung werden gültige Rohr- und Strömungsdaten benötigt.';
+  return <div className="pump-resistance-layout pipe-section-layout">
     <div className="pump-stack">
-      <CalculationTemplate resultsBelowInputs visual={<PipeVisual pipe={pipe} result={result} />} formulas={<PumpFormulas ids={['friction', 'loss']} />}
-        onReset={() => onChange({ ...pipe, length: undefined, diameter: undefined, roughness: undefined, frictionFactor: undefined,
-          startElevation: undefined, endElevation: undefined, frictionMode: 'auto', frictionCorrelation: undefined })}
-        results={<PumpValues state={state} values={[
-          ['Verlusthöhe des Abschnitts', result?.lossHead, 'm', true], ['Druckverlust des Abschnitts', result ? result.pressureLoss / 1000 : undefined, 'kPa'],
-          ['Geschwindigkeit', result?.velocity, 'm/s'], ['Reynolds-Zahl', result?.reynolds, ''],
-          ['Darcy-Beiwert λ', result?.frictionFactor ?? undefined, ''], ['Summe ζ bezogen auf den Rohrquerschnitt', result?.fittingZeta ?? undefined, ''],
-          ['Rohrreibungsverlust', result?.pipeLossHead, 'm'], ['Einzelwiderstandsverlust', result?.fittingLossHead, 'm'],
-        ]} />} status={<CalculationStatus state={state}>{result ? localOnly ? 'Der Abschnitt ist beim eingegebenen Volumenstrom separat ausgewertet.' : 'Der Rohrabschnitt ist im aktuellen Anlagenpunkt ausgewertet.'
-          : pipe.enabled ? 'Für diesen Abschnitt liegt noch kein ausgewerteter Anlagenpunkt vor.' : 'Der Rohrabschnitt ist deaktiviert.'}</CalculationStatus>}
-        trace={trace.length > 0 && <div className="pump-stack">{trace.filter(({ label }) => label.endsWith(' · Rohrreibungsverlust') || label.endsWith(' · Rohrreibungsdruckverlust'))
-          .map((step) => <TraceResult key={step.label} step={step} state={state} />)}</div>}
-        inputs={<div className="pump-stack">
-      <InputSection title={pipe.name || 'Rohrleitungsabschnitt'}>
-        <PumpFieldRow fields={[`${field}.length`]}>
-          {!fixedTopology && <SelectField label="Anlagenseite" value={pipe.side} onChange={(event) => onChange({ ...pipe, side: event.currentTarget.value as PipeSegment['side'] })}>
-            {Object.entries(sideLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </SelectField>}
-          <QuantityField label="Rohrleitungslänge L" field={`${field}.length`} value={pipe.length} units={units.length} onValue={(length) => onChange({ ...pipe, length })} />
-        </PumpFieldRow>
-        <PumpFieldRow fields={[`${field}.diameter`, `${field}.roughness`, `${field}.frictionFactor`]}>
-          <QuantityField label="Rohrinnendurchmesser D" field={`${field}.diameter`} value={pipe.diameter} units={millimetresFirst} onValue={(diameter) => onChange({ ...pipe, diameter })} />
-          {pipe.frictionMode === 'auto' ? (
-            <QuantityField label="Absolute Rohrrauheit k" field={`${field}.roughness`} value={pipe.roughness} units={millimetresFirst} onValue={(roughness) => onChange({ ...pipe, roughness })} />
-          ) : (
-            <QuantityField label="Rohrreibungsbeiwert λ" field={`${field}.frictionFactor`} value={pipe.frictionFactor} onValue={(frictionFactor) => onChange({ ...pipe, frictionFactor })} />
-          )}
-          {pipe.frictionMode === 'auto' && <SelectField label="Verfahren für λ" value={pipe.frictionCorrelation ?? 'colebrook'}
-            onChange={(event) => onChange({ ...pipe, frictionCorrelation: event.currentTarget.value as PipeSegment['frictionCorrelation'] })}>
-            <option value="colebrook">Colebrook–White</option><option value="churchill">Churchill</option>
-            <option value="haaland">Haaland</option><option value="swamee-jain">Swamee–Jain</option>
-          </SelectField>}
-        </PumpFieldRow>
+      <PipeVisual pipe={pipe} result={result} />
+      <InputSection title="Eingabeparameter">
+        <QuantityField label="Rohrleitungslänge L" field={`${field}.length`} value={pipe.length} units={units.length}
+          onValue={(length) => onChange({ ...pipe, length })} />
+        <PipeDimensionField pipe={pipe} onChange={onChange} />
+        <QuantityField label="Höhendifferenz des Rohres ΔH" field={`${field}.elevationChange`} value={effectivePipeElevationChange(pipe)}
+          description="Ohne Höhenunterschied 0 m eingeben. Steigende Rohrleitung positiv, fallende Rohrleitung negativ."
+          units={units.length} onValue={(elevationChange) => onChange({ ...pipe, elevationChange, endElevation: finite(pipe.startElevation) ? undefined : pipe.endElevation })} />
+        <PipeRoughnessField pipe={pipe} onChange={onChange} />
       </InputSection>
-      <details className="pump-disclosure"><summary>Ergänzungen zum Rohrabschnitt</summary><div className="pump-compact-fields">
-        <InputField label="Name des Rohrabschnitts" value={pipe.name} onChange={(event) => onChange({ ...pipe, name: event.currentTarget.value })} />
-        <InputField label="Rohrabschnitt aktiviert" type="checkbox" checked={pipe.enabled} onChange={(event) => onChange({ ...pipe, enabled: event.currentTarget.checked })} />
-        {!fixedTopology && <><InputField label="Startknoten" value={pipe.startNode} onChange={(event) => onChange({ ...pipe, startNode: event.currentTarget.value })} />
-        <InputField label="Endknoten" value={pipe.endNode} onChange={(event) => onChange({ ...pipe, endNode: event.currentTarget.value })} /></>}
-        <InputField label="Material" value={pipe.material} onChange={(event) => onChange({ ...pipe, material: event.currentTarget.value })} />
-        <SelectField label="Darcy-Rohrreibungsbeiwert λ" value={pipe.frictionMode} onChange={(event) => onChange({ ...pipe, frictionMode: event.currentTarget.value as PipeSegment['frictionMode'] })}>
-          <option value="auto">Automatisch aus Reynolds-Zahl und Rauheit</option>
-          <option value="manual">Manuell eingeben</option>
-        </SelectField>
-      </div>
-      <InputSection title="Höhen des Rohrabschnitts" description="Die Rohrhöhen dienen dem lokalen Druckverlauf. Verwende dasselbe Nullniveau wie an den Bilanzgrenzen.">
-        <PumpFieldRow>
-        <QuantityField label="Geodätische Anfangshöhe" value={pipe.startElevation} units={units.length} onValue={(startElevation) => onChange({ ...pipe, startElevation })} />
-        <QuantityField label="Geodätische Endhöhe" value={pipe.endElevation} units={units.length} onValue={(endElevation) => onChange({ ...pipe, endElevation })} />
-        </PumpFieldRow>
-        {finite(pipe.startElevation) && finite(pipe.endElevation) && <p className="field-description">Höhenunterschied des Abschnitts Δz = {formatNumber(pipe.endElevation - pipe.startElevation)} m</p>}
-      </InputSection>
+      <details className="pump-disclosure">
+        <summary>Ergänzungen zum Rohrabschnitt</summary>
+        <div className="pump-stack">
+          <div className="pump-compact-fields">
+            <InputField label="Name des Rohrabschnitts" value={pipe.name} onChange={(event) => onChange({ ...pipe, name: event.currentTarget.value })} />
+            <label className="pipe-inline-control"><input type="checkbox" checked={pipe.enabled}
+              onChange={(event) => onChange({ ...pipe, enabled: event.currentTarget.checked })} /> Rohrabschnitt aktiviert</label>
+            <PipeMaterialField pipe={pipe} onChange={onChange} />
+            {!fixedTopology && <>
+              <InputField label="Startknoten" value={pipe.startNode} error={validation.error(`${field}.startNode`)}
+                onChange={(event) => onChange({ ...pipe, startNode: event.currentTarget.value })} />
+              <InputField label="Endknoten" value={pipe.endNode} error={validation.error(`${field}.endNode`)}
+                onChange={(event) => onChange({ ...pipe, endNode: event.currentTarget.value })} />
+            </>}
+            {!fixedTopology && allowSideChange && <SelectField label="Anlagenseite" value={pipe.side}
+              onChange={(event) => onChange({ ...pipe, side: event.currentTarget.value as PipeSegment['side'] })}>
+              {Object.entries(sideLabels).map(([side, label]) => <option key={side} value={side}>{label}</option>)}
+            </SelectField>}
+          </div>
+          {connectionIssue && <p className="field-error">Die Knoten dieses Abschnitts passen an seiner aktuellen Position nicht zur Reihenfolge.</p>}
+          {(pipe.frictionMode === 'manual' || (pipe.frictionCorrelation && pipe.frictionCorrelation !== 'colebrook')) &&
+            <div className="pump-stack">
+              <p className="field-description">Dieser gespeicherte Abschnitt verwendet {pipe.frictionMode === 'manual'
+                ? 'einen vorgegebenen Darcy-Rohrreibungsbeiwert' : 'eine alternative Rohrreibungskorrelation'}.</p>
+              <div><Button variant="secondary" onClick={() => onChange({ ...pipe, frictionMode: 'auto', frictionCorrelation: undefined })}>
+                Automatische Rohrreibung verwenden
+              </Button></div>
+            </div>}
+          <details className="pump-disclosure">
+            <summary>Absolute Knotenreferenzen</summary>
+            <div className="pump-compact-fields">
+              <QuantityField label="Geodätische Anfangshöhe" value={pipe.startElevation} field={`${field}.startElevation`} units={units.length}
+                onValue={(startElevation) => onChange({ ...pipe, startElevation })} />
+              <QuantityField label="Geodätische Endhöhe" value={pipe.endElevation} field={`${field}.endElevation`} units={units.length}
+                onValue={(endElevation) => onChange({ ...pipe, endElevation })} />
+            </div>
+          </details>
+          <PipeRoughnessOverride pipe={pipe} onChange={onChange} />
+          <div><Button variant="secondary" onClick={() => onChange({
+            ...pipe, length: undefined, diameter: undefined, dimension: undefined, roughness: undefined, roughnessId: undefined,
+            elevationChange: undefined, startElevation: undefined, endElevation: undefined,
+            frictionMode: 'auto', frictionFactor: undefined, frictionCorrelation: undefined,
+          })}>Haupteingaben zurücksetzen</Button></div>
+        </div>
       </details>
-        </div>} />
-      <FittingEditor fittings={pipe.fittings} result={result} fittingMove={fittingMove} onChange={(fittings) => onChange({ ...pipe, fittings })} />
     </div>
-  );
+    <section className="calculation-results pipe-section-results" aria-label="Berechnungsergebnisse des Rohrabschnitts">
+      <h4>Berechnungsergebnisse</h4>
+      <CalculationStatus state={state}>{status}</CalculationStatus>
+      <dl className="pump-extra-results"><div><dt>Strömungszustand</dt><dd>{result ? flowRegimes[result.regime] : '–'}</dd></div></dl>
+      <PumpValues state={state} values={[
+        ['Geschwindigkeit v', result?.velocity, 'm/s'], ['Reynolds-Zahl Re', result?.reynolds, ''],
+        ['Rohrverlustbeiwert ζᵣ', result?.frictionZeta ?? undefined, ''],
+        ['Rohrreibungsverlust', result?.pipeLossHead, 'm'], ['Verlusthöhe der Armaturen', result?.valveLossHead, 'm'],
+        ['Verlusthöhe der Formstücke', result?.formLossHead, 'm'],
+        ['Gesamte Verlusthöhe', result?.lossHead, 'm', true], ['Gesamter Druckverlust', result ? result.pressureLoss / 1000 : undefined, 'kPa', true],
+      ]} />
+      {trace.length > 0 && <details className="pump-disclosure"><summary>Abschnittsrechenweg</summary>
+        <div className="pump-stack">{trace.map((step) => <TraceResult key={step.label} step={step} state={state} />)}</div>
+      </details>}
+    </section>
+  </div>;
+}
+
+function diameterLabel(pipe: PipeSegment) {
+  const diameter = effectivePipeDiameter(pipe);
+  const dimension = pipe.dimension?.mode === 'direct' ? undefined : pipeDimensionRecord(pipe);
+  const nominal = dimension?.dn ? `DN ${dimension.dn}` : dimension?.nps ? `NPS ${dimension.nps}"` : undefined;
+  const value = finite(diameter) ? formatNumber(diameter * 1000) : '–';
+  return nominal ? `${value} · ${nominal}` : value;
 }
 
 export function PipeEditor({ pipes, onChange, sketch, systemResult, setup }: {
   pipes: PipeSegment[]; onChange: (pipes: PipeSegment[]) => void; sketch?: HydraulicProject; systemResult?: SystemResult;
-  setup?: { inputs: ReactNode; visual: ReactNode };
+  setup?: { inputs: ReactNode; visual: ReactNode; formulas: ReactNode };
 }) {
   const validation = useValidationFields();
+  const issues = useContext(ValidationFields);
   const editorId = useId();
+  const fittingsId = useId();
   const [editingId, setEditingId] = useState<string>();
-  const [fromSketch, setFromSketch] = useState<string>();
-  const jumpToFittings = useRef(false);
-  const editor = useRef<HTMLDivElement>(null);
+  const [focusRequest, setFocusRequest] = useState<'pipe' | 'fittings'>();
+  const [fittingsOpen, setFittingsOpen] = useState(false);
+  const editor = useRef<HTMLElement>(null);
+  const fittingDisclosure = useRef<HTMLDetailsElement>(null);
   const selectedIndex = pipes.findIndex((pipe) => pipe.id === editingId);
   const selected = pipes[selectedIndex];
+  const fixedTopology = Boolean(sketch?.diagram);
+  const conflicts = sketch && !fixedTopology ? pipeOrderConflicts(pipes) : new Set<string>();
   const selectedResult = systemResult?.pipes.find(({ id }) => id === selected?.id);
-  const local = !selectedResult && selected && sketch && !sketch.diagram ? analyzePipe(selected, sketch.flow, sketch.fluid).result : undefined;
+  const adjacentPipe = selected && findAdjacentReferencePipe(selected, pipes);
+  const localAnalysis = !selectedResult && selected && sketch && !fixedTopology ? analyzePipe(selected, sketch.flow, sketch.fluid, adjacentPipe) : undefined;
+  const local = localAnalysis?.result;
+  const selectedIssues = localAnalysis?.issues.length ? [...issues, ...localAnalysis.issues] : issues;
 
   useEffect(() => {
-    if (!fromSketch || fromSketch !== editingId) return;
-    const destination = jumpToFittings.current ? editor.current?.querySelector<HTMLElement>('[data-fitting-editor]') : editor.current;
-    jumpToFittings.current = false;
-    destination?.scrollIntoView({ block: 'start' });
+    if (!focusRequest || !editingId) return;
+    const destination = focusRequest === 'fittings' ? fittingDisclosure.current?.querySelector('summary') : editor.current;
+    destination?.scrollIntoView?.({ block: 'start' });
     destination?.focus({ preventScroll: true });
-    setFromSketch(undefined);
-  }, [fromSketch, editingId]);
+    setFocusRequest(undefined);
+  }, [focusRequest, editingId]);
+
+  function edit(section: string | undefined, focus?: 'pipe' | 'fittings') {
+    setFittingsOpen(focus === 'fittings');
+    setEditingId(section);
+    setFocusRequest(focus);
+  }
 
   function canMove(offset: number) {
     const next = pipes[selectedIndex + offset];
@@ -315,10 +177,35 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult, setup }: {
   function move(offset: number) {
     const target = selectedIndex + offset;
     if (!canMove(offset)) return;
+    const order = [...pipes];
+    [order[selectedIndex], order[target]] = [order[target], order[selectedIndex]];
+    onChange(order);
+  }
 
-    const ordered = [...pipes];
-    [ordered[selectedIndex], ordered[target]] = [ordered[target], ordered[selectedIndex]];
-    onChange(ordered);
+  function add() {
+    const pipe = createPipe();
+    const previous = pipes.filter(({ side }) => side !== 'suction').at(-1);
+    pipe.name = `Rohrleitung ${pipes.length + 1}`;
+    pipe.startNode = previous?.endNode ?? '';
+    onChange([...pipes, pipe]);
+    edit(pipe.id, 'pipe');
+  }
+
+  function changePipe(next: PipeSegment) {
+    const updated = pipes.map((pipe) => pipe.id === next.id ? next : pipe);
+    const previous = pipes.find((pipe) => pipe.id === next.id);
+    onChange(sketch && previous && (next.side === 'suction') !== (previous.side === 'suction') ? positionPipe(updated, next.id, next.side) : updated);
+  }
+
+  function remove(pipe: PipeSegment) {
+    if (pipe.id === editingId) edit(undefined);
+    onChange(pipes.filter(({ id }) => id !== pipe.id));
+  }
+
+  function duplicate(pipe: PipeSegment, index: number) {
+    const copy = duplicatePipe(pipe);
+    onChange([...pipes.slice(0, index + 1), copy, ...pipes.slice(index + 1)]);
+    edit(copy.id, 'pipe');
   }
 
   function moveFitting(id: string, destination: string) {
@@ -329,87 +216,87 @@ export function PipeEditor({ pipes, onChange, sketch, systemResult, setup }: {
       if (pipe.id === selected.id) return { ...pipe, fittings: pipe.fittings.filter((item) => item.id !== id) };
       return pipe.id === target.id ? { ...pipe, fittings: [...pipe.fittings, fitting] } : pipe;
     }));
-    setEditingId(target.id);
-    setFromSketch(target.id);
+    edit(target.id, 'fittings');
   }
 
-  const pipeTable = pipes.length > 0 && (
-        <DataTable caption="Rohrleitungsabschnitte in Strömungsrichtung">
-          <thead><tr><th scope="col">Abschnitt</th><th scope="col">Anlagenseite</th><th scope="col">Knoten</th><th scope="col">L (m)</th><th scope="col">D (mm)</th><th scope="col">Status</th><th scope="col">Bearbeitung</th></tr></thead>
-          <tbody>
-            {pipes.map((pipe, index) => (
-              <tr key={pipe.id}>
-                <th scope="row">{index + 1}. {pipe.name || 'Rohrabschnitt'}</th>
-                <td>{sideLabels[pipe.side]}</td>
-                <td>{pipe.startNode || '–'} → {pipe.endNode || '–'}</td>
-                <td>{pipe.length !== undefined && Number.isFinite(pipe.length) ? formatNumber(pipe.length) : '–'}</td>
-                <td>{pipe.diameter !== undefined && Number.isFinite(pipe.diameter) ? formatNumber(pipe.diameter * 1000) : '–'}</td>
-                <td>{validation.has(`pipe.${pipe.id}.`) || pipe.fittings.some(({ id }) => validation.has(`fitting.${id}.`))
-                  ? <span className="pump-field-state">Eingabe prüfen</span> : pipe.enabled ? 'Aktiv' : 'Deaktiviert'}</td>
-                <td>
-                  <Button
-                    variant="secondary"
-                    aria-label={`${pipe.name || `Abschnitt ${index + 1}`} ${editingId === pipe.id ? 'schliessen' : 'bearbeiten'}`}
-                    aria-expanded={editingId === pipe.id}
-                    aria-controls={editingId === pipe.id ? editorId : undefined}
-                    onClick={() => setEditingId(editingId === pipe.id ? undefined : pipe.id)}
-                  >{editingId === pipe.id ? 'Schliessen' : 'Bearbeiten'}</Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-  );
-  const controls = <div className="pump-stack">
-      {setup?.inputs}
-      <div className="pump-actions">
-        <Button onClick={() => {
-          const pipe = createPipe();
-          pipe.name = `Rohrleitung ${pipes.length + 1}`;
-          pipe.startNode = pipes.at(-1)?.endNode ?? '';
-          setEditingId(pipe.id);
-          setFromSketch(pipe.id);
-          onChange([...pipes, pipe]);
-        }}>Rohrabschnitt hinzufügen</Button>
-        {sketch && pipes.length > 0 && <Button variant="secondary" onClick={() => {
-          const pipe = selected ?? pipes[0];
-          jumpToFittings.current = true;
-          setEditingId(pipe.id);
-          setFromSketch(pipe.id);
-        }}>Einbauten bearbeiten</Button>}
-        {sketch?.diagram && <p className="field-description">Im Schema folgen Reihenfolge und Anlagenseite den Verbindungen.</p>}
-      </div>
-      {sketch && <PipeSketch project={sketch} result={systemResult} onMove={sketch.diagram ? undefined : (id, side, before) => onChange(positionPipe(pipes, id, side, before))}
-        onEdit={(id) => { setEditingId(id); setFromSketch(id); }} />}
-    </div>;
-  return (
-    <div className="pump-stack">
-      {setup ? <div className="pump-resistance-layout">{controls}{setup.visual}</div> : controls}
-      {sketch && pipeTable ? <details className="pump-disclosure"><summary>Rohrabschnittsliste</summary>{pipeTable}</details> : pipeTable}
-      {selected && (
-        <div className="pump-stack" id={editorId} ref={editor} tabIndex={-1}>
-          <div className="pump-actions">
-            {!sketch?.diagram && <>
-              <Button variant="secondary" disabled={!canMove(-1)} onClick={() => move(-1)}>Nach oben</Button>
-              <Button variant="secondary" disabled={!canMove(1)} onClick={() => move(1)}>Nach unten</Button>
+  const pipeTable = pipes.length === 0 ? <p className="field-description">Die Liste enthält noch keine Rohrabschnitte.</p> : (
+    <DataTable caption="Rohrleitungsabschnitte in Strömungsrichtung">
+      <thead><tr><th scope="col">Abschnitt</th><th scope="col">Seite</th><th scope="col">L (m)</th><th scope="col">Dᵢ (mm)</th>
+        <th scope="col">Bauteile</th><th scope="col">Hᵥ (m)</th><th scope="col">Status</th><th scope="col">Bearbeitung</th></tr></thead>
+      <tbody>{pipes.map((pipe, index) => {
+        const name = pipe.name || `Abschnitt ${index + 1}`;
+        const loss = systemResult?.pipes.find(({ id }) => id === pipe.id)?.lossHead;
+        const invalid = validation.has(`pipe.${pipe.id}.`) || pipe.fittings.some(({ id }) => validation.has(`fitting.${id}.`));
+        return <tr key={pipe.id} data-selected={editingId === pipe.id}>
+          <th scope="row">{index + 1}. {name}</th>
+          <td>{sideLabels[pipe.side]}</td>
+          <td>{finite(pipe.length) ? formatNumber(pipe.length) : '–'}</td>
+          <td>{diameterLabel(pipe)}</td>
+          <td>{pipe.fittings.length}</td>
+          <td>{finite(loss) ? formatNumber(loss) : '–'}</td>
+          <td><label className="pipe-inline-control">
+            <input type="checkbox" aria-label={`${name} aktivieren`} checked={pipe.enabled}
+              onChange={(event) => changePipe({ ...pipe, enabled: event.currentTarget.checked })} />
+            {invalid ? <span className="pump-field-state">Eingabe prüfen</span> : pipe.enabled ? 'Aktiv' : 'Deaktiviert'}
+          </label></td>
+          <td><div className="pump-actions pipe-table-actions">
+            <Button variant="secondary" aria-label={`${name} ${editingId === pipe.id ? 'schliessen' : 'bearbeiten'}`}
+              aria-expanded={editingId === pipe.id} aria-controls={editingId === pipe.id ? editorId : undefined}
+              onClick={() => edit(editingId === pipe.id ? undefined : pipe.id, editingId === pipe.id ? undefined : 'pipe')}>
+              {editingId === pipe.id ? 'Schliessen' : 'Bearbeiten'}
+            </Button>
+            {!fixedTopology && <>
+              <Button variant="secondary" aria-label={`${name} duplizieren`} onClick={() => duplicate(pipe, index)}>Duplizieren</Button>
+              <Button variant="secondary" aria-label={`${name} entfernen`} onClick={() => remove(pipe)}>Entfernen</Button>
             </>}
-            <Button variant="secondary" onClick={() => {
-              const copy = { ...selected, id: newId(), name: `${selected.name || 'Rohrleitung'} (Kopie)`, fittings: selected.fittings.map((fitting) => ({ ...fitting, id: newId() })) };
-              setEditingId(copy.id);
-              onChange([...pipes.slice(0, selectedIndex + 1), copy, ...pipes.slice(selectedIndex + 1)]);
-            }}>Duplizieren</Button>
-            <Button variant="secondary" onClick={() => {
-              setEditingId(undefined);
-              onChange(pipes.filter((pipe) => pipe.id !== selected.id));
-            }}>Abschnitt entfernen</Button>
-          </div>
-          <PipeFields key={selected.id} pipe={selected} result={selectedResult ?? local} localOnly={Boolean(local)} fixedTopology={Boolean(sketch?.diagram)}
-            fittingMove={sketch && !sketch.diagram ? { destinations: pipes.filter((pipe) => pipe.id !== selected.id), move: moveFitting } : undefined} onChange={(next) => {
-            const updated = pipes.map((pipe) => pipe.id === selected.id ? next : pipe);
-            onChange(sketch && (next.side === 'suction') !== (selected.side === 'suction') ? positionPipe(updated, next.id, next.side) : updated);
-          }} />
-        </div>
-      )}
-    </div>
+          </div></td>
+        </tr>;
+      })}</tbody>
+    </DataTable>
   );
+  return <div className="pump-stack">
+    {setup && <CalculationTemplate inputTitle={false} visual={setup.visual} inputs={setup.inputs}
+      formulas={<div className="pump-stack">{setup.formulas}{sketch?.resistance.mode === 'sections' && <section className="pump-stack" aria-label="Rohrrauigkeiten">
+        <h4 className="technical-visual-title">Rohrrauigkeiten</h4>
+        {selected
+          ? <><p className="field-description">{selected.name || 'Ausgewählter Rohrabschnitt'}</p>
+            <PipeRoughnessField pipe={selected} onChange={changePipe} /></>
+          : <p className="field-description">Wähle einen Rohrabschnitt zur Anzeige der Rauigkeitsreferenz nach KSB, Tabelle 3.</p>}
+      </section>}</div>} />}
+    {sketch && <PipeSketch project={sketch} selectedId={editingId} editorId={editorId} conflicts={conflicts}
+      onMove={fixedTopology ? undefined : (id, side, before) => onChange(positionPipe(pipes, id, side, before))}
+      onEdit={(id) => edit(id, 'pipe')} />}
+    {sketch ? <details className="pump-disclosure"><summary>Rohrabschnittsliste</summary>{pipeTable}</details> : pipeTable}
+    <div className="pump-actions">
+      {!fixedTopology && <Button onClick={add}><span aria-hidden="true">+</span> Rohrabschnitt hinzufügen</Button>}
+      {pipes.length > 0 && <Button variant="secondary" aria-expanded={Boolean(selected && fittingsOpen)}
+        aria-controls={selected ? fittingsId : undefined} onClick={() => edit((selected ?? pipes[0]).id, 'fittings')}>
+        Armaturen und Formstücke bearbeiten
+      </Button>}
+    </div>
+    {selected && <section className="pump-stack" id={editorId} ref={editor} tabIndex={-1} aria-label={selected.name || 'Rohrabschnitt bearbeiten'}>
+      <div className="pipe-editor-heading">
+        <h3>{selected.name || 'Rohrabschnitt'}</h3>
+        <div className="pump-actions">
+          {!fixedTopology && <>
+            <Button variant="secondary" disabled={!canMove(-1)} onClick={() => move(-1)}>Nach oben</Button>
+            <Button variant="secondary" disabled={!canMove(1)} onClick={() => move(1)}>Nach unten</Button>
+          </>}
+          <Button variant="secondary" onClick={() => edit(undefined)}>Bearbeitung schliessen</Button>
+        </div>
+      </div>
+      <ValidationFields.Provider value={selectedIssues}>
+        <PipeFields key={selected.id} pipe={selected} result={selectedResult ?? local} localOnly={Boolean(local)}
+          fixedTopology={fixedTopology} connectionIssue={conflicts.has(selected.id)} allowSideChange={Boolean(sketch)} onChange={changePipe} />
+        <details className="pump-disclosure" id={fittingsId} ref={fittingDisclosure} open={fittingsOpen}
+          onToggle={(event) => setFittingsOpen(event.currentTarget.open)}>
+          <summary>Armaturen und Formstücke</summary>
+          {sketch && isLumpedSuctionActive(sketch.resistance) && selected.side === 'suction' &&
+            <p className="field-description">Für die Anlagenbilanz sind pauschale Saugverluste aktiviert.</p>}
+          <SystemFittingEditor key={selected.id} pipe={selected} adjacentPipe={adjacentPipe} result={selectedResult ?? local} onChange={changePipe}
+            fittingMove={sketch && !fixedTopology ? { destinations: pipes.filter(({ id }) => id !== selected.id), move: moveFitting } : undefined} />
+        </details>
+      </ValidationFields.Provider>
+    </section>}
+  </div>;
 }

@@ -1,0 +1,92 @@
+.pump-reference-fields {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  align-content: start;
+}
+
+.pump-reference-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.pump-reference-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.pump-reference-value svg {
+  inline-size: 1em;
+  block-size: 1em;
+  flex: none;
+}
+
+.pump-reference-fields > .field-description,
+.pump-reference-fields > .field-error {
+  margin: 0;
+}
+
+.pump-fitting-row {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.pump-fitting-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pump-fitting-name {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.pump-fitting-quantity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pump-fitting-quantity > .button {
+  inline-size: 2.5rem;
+  min-inline-size: 2.5rem;
+  padding-inline: 0;
+}
+
+.pump-fitting-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: var(--space-2);
+}
+
+.pump-fitting-options {
+  border: 1px solid var(--color-border);
+  padding: var(--space-2);
+  border-radius: var(--radius-medium);
+}
+
+.pump-fitting-options-list {
+  display: grid;
+  gap: var(--space-1);
+  max-block-size: 16rem;
+  overflow: auto;
+  padding: var(--space-1);
+}
+
+.pump-fitting-options-list > .button {
+  justify-content: start;
+  white-space: normal;
+  text-align: start;
+}

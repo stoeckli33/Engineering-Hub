@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { effectivePipeElevationChange, resolveGeodeticElevation } from '../../hydraulics/elevation';
+import { effectivePipeDiameter, effectivePipeRoughness } from '../../hydraulics/pipeReferenceValues';
 import { DataTable } from '../../components/ToolContent';
 import { FlowArrow, FittingShape, PumpSymbol, TankSymbol } from './HydraulicSymbols';
 import { HydraulicPlot } from './HydraulicPlot';
@@ -65,14 +67,21 @@ interface RoutePoint {
   known: boolean;
 }
 
-function pipeRoute(sections: readonly { pipe: PipeSegment; number: number }[], start: RoutePoint, end: RoutePoint, elevations: readonly number[]) {
+interface RouteSection {
+  pipe: PipeSegment;
+  number: number;
+  startElevation?: number;
+  endElevation?: number;
+}
+
+function pipeRoute(sections: readonly RouteSection[], start: RoutePoint, end: RoutePoint, elevations: readonly number[]) {
   const width = (end.x - start.x) / Math.max(1, sections.length);
-  const landmarks = [start, ...sections.flatMap(({ pipe, number }, index) => {
+  const landmarks = [start, ...sections.flatMap(({ startElevation, endElevation, number }, index) => {
     const x = start.x + index * width;
     const offset = (number - 1) * 2;
     const points: RoutePoint[] = [];
-    if (finite(pipe.startElevation)) points.push({ x: x + width * 0.15, y: elevations[offset], known: true });
-    if (finite(pipe.endElevation)) points.push({ x: x + width * 0.85, y: elevations[offset + 1], known: true });
+    if (finite(startElevation)) points.push({ x: x + width * 0.15, y: elevations[offset], known: true });
+    if (finite(endElevation)) points.push({ x: x + width * 0.85, y: elevations[offset + 1], known: true });
     return points;
   }), end];
   const legs = landmarks.slice(1).map((to, index) => {
@@ -92,9 +101,8 @@ function pipeRoute(sections: readonly { pipe: PipeSegment; number: number }[], s
   return { legs, at, markers };
 }
 
-function boundaryPort(boundary: Boundary, y: number, outlet = false): RoutePoint {
+function boundaryPort(boundary: Boundary, y: number, known: boolean, outlet = false): RoutePoint {
   const center = outlet ? 502 : 48;
-  const known = finite(boundary.elevation);
   if (boundary.kind === 'free-jet') return { x: center - (outlet ? 28 : 4), y, known };
 
   const tank = boundary.kind.endsWith('tank');
@@ -102,20 +110,27 @@ function boundaryPort(boundary: Boundary, y: number, outlet = false): RoutePoint
   return { x: center + (outlet ? -offset : offset), y: y + (tank ? 12 : 0), known };
 }
 
-export function InstallationVisual({ project, result }: { project: HydraulicProject; result?: SystemResult }) {
+export function InstallationVisual({ project, result, permanent = false }: {
+  project: HydraulicProject; result?: SystemResult; permanent?: boolean;
+}) {
   const [hidden, setHidden] = useState<string[]>([]);
+  const geometry = useMemo(() => resolveGeodeticElevation(project), [project]);
   const mode = installationMode(project);
   const loop = mode === 'closed-loop';
   const inlet = loop ? project.loopReference ? project.loopBoundary : undefined : project.inlet;
   const outlet = loop ? inlet : project.outlet;
-  const inletHeight = inlet?.elevation;
-  const outletHeight = outlet?.elevation;
-  const heights = [inletHeight, project.pumpElevation, outletHeight, ...project.pipes.flatMap(({ startElevation, endElevation }) => [startElevation, endElevation])];
+  const inletHeight = loop ? inlet?.elevation : result?.inlet?.elevation ?? geometry.inletElevation;
+  const outletHeight = loop ? outlet?.elevation : result?.outlet?.elevation ?? geometry.outletElevation;
+  const pumpHeight = geometry.suctionFlangeElevation;
+  const sections = project.pipes.map((pipe, index) => {
+    const elevations = geometry.pipeElevations.get(pipe.id);
+    return { pipe, number: index + 1, startElevation: elevations?.start, endElevation: elevations?.end };
+  });
+  const heights = [inletHeight, pumpHeight, outletHeight, ...sections.flatMap(({ startElevation, endElevation }) => [startElevation, endElevation])];
   const [e, s, a, ...sectionHeights] = relativeHeights(heights, 39, 103);
-  const start = loop ? { x: 108, y: finite(inletHeight) ? e : s, known: true } : boundaryPort(project.inlet, e);
-  const end = loop ? { x: 442, y: start.y, known: true } : boundaryPort(project.outlet, a, true);
-  const pumpPort = { y: s, known: loop || finite(project.pumpElevation) };
-  const sections = project.pipes.map((pipe, index) => ({ pipe, number: index + 1 }));
+  const start = loop ? { x: 108, y: finite(inletHeight) ? e : s, known: true } : boundaryPort(project.inlet, e, finite(inletHeight));
+  const end = loop ? { x: 442, y: start.y, known: true } : boundaryPort(project.outlet, a, finite(outletHeight), true);
+  const pumpPort = { y: s, known: loop || finite(pumpHeight) };
   const routes = [
     pipeRoute(sections.filter(({ pipe }) => pipe.side === 'suction'), start, { x: 258, ...pumpPort }, sectionHeights),
     pipeRoute(sections.filter(({ pipe }) => pipe.side !== 'suction'), { x: 292, ...pumpPort }, end, sectionHeights),
@@ -134,13 +149,13 @@ export function InstallationVisual({ project, result }: { project: HydraulicProj
   }
   const labels = [
     ['Q', finite(project.flow) ? project.flow * 3600 : undefined, 'm³/h'],
-    ['zₑ', inletHeight, 'm'], ['zₐ', outletHeight, 'm'], ['zₛ', project.pumpElevation, 'm'],
-    ['Δz', finite(inletHeight) && finite(outletHeight) ? outletHeight - inletHeight : undefined, 'm'],
+    ['zₑ', inletHeight, 'm'], ['zₐ', outletHeight, 'm'], ['zₛ', pumpHeight, 'm'],
+    ['Δz', result?.geodeticHead ?? geometry.head, 'm'],
     ['pₑ absolut', pressure(inlet, result?.inlet?.absolutePressure, 'inlet-pressure'), 'kPa'],
     ['pₐ absolut', pressure(outlet, result?.outlet?.absolutePressure, 'outlet-pressure'), 'kPa'],
     ['Saugverluste', side('suction'), 'm'], ['Druckseitige Verluste', side('discharge'), 'm'], ['Hₐ', result?.head, 'm'],
   ] as const;
-  return <TechnicalVisual id="installation">
+  return <TechnicalVisual id="installation" permanent={permanent}>
     <svg className="technical-svg installation-svg" viewBox="0 0 550 172" role="img" aria-label={installationModes[mode]} data-installation-mode={mode}>
       {!loop && <BoundaryShape boundary={project.inlet} x={48} y={e} />}
       <PumpSymbol x={275} y={s} />
@@ -190,13 +205,33 @@ export function PipeSectionSketch() {
 }
 
 export function PipeVisual({ pipe, result }: { pipe: PipeSegment; result?: PipeResult }) {
-  return <TechnicalVisual id="pipe">
-    <PipeSectionSketch />
+  const elevationChange = effectivePipeElevationChange(pipe);
+  const diameter = effectivePipeDiameter(pipe);
+  const roughness = effectivePipeRoughness(pipe);
+  const fittings = pipe.fittings.filter(({ enabled, count }) => enabled && count !== 0);
+  const drawnFittings = fittings.slice(0, 6);
+  const rise = !finite(elevationChange) || elevationChange === 0 ? 0 : Math.sign(elevationChange) * 21;
+  return <TechnicalVisual id="pipe" permanent>
+    <svg className="technical-svg" viewBox="0 0 300 105" role="img"
+      aria-label="Rohrabschnitt mit Länge L, Innendurchmesser Dᵢ, Höhendifferenz ΔH und Strömungsrichtung">
+      <path d={`M32 38H72L208 ${38 - rise}H266M32 58H72L208 ${58 - rise}H266`} />
+      <path d="M32 86h234m-234-4v8m234-8v8M41 39v18m-3-15 3-3 3 3m-6 12 3 3 3-3" />
+      <FlowArrow x={215} y={48 - rise} />
+      {rise !== 0 && <><path className="tech-flow" d={`M275 48v${-rise}m-4 0h8m-8 ${rise}h8`} /><text x="288" y={38 - rise / 2} textAnchor="end">ΔH</text></>}
+      <text x="49" y="53">Dᵢ</text><text x="150" y="101" textAnchor="middle">L</text>
+      {drawnFittings.map((fitting, index) => {
+        const fraction = (index + 1) / (drawnFittings.length + 1);
+        return <g key={fitting.id} transform={`translate(${72 + 136 * fraction - 9} ${41 - rise * fraction}) scale(.65)`}>
+          <title>{`${fitting.count ?? '–'} × ${fitting.name}`}</title>
+          <rect className="pipe-fitting-surface" width="28" height="16" rx="1" />
+          <FittingShape kind={fitting.kind} />
+        </g>;
+      })}
+      {fittings.length > drawnFittings.length && <text x="252" y={72 - rise}>+{fittings.length - drawnFittings.length}</text>}
+    </svg>
     <TechnicalLabels values={[
-      ['L', pipe.length, 'm'], ['D', finite(pipe.diameter) ? pipe.diameter * 1000 : undefined, 'mm'],
-      ['k', finite(pipe.roughness) ? pipe.roughness * 1000 : undefined, 'mm'], ['v', result?.velocity, 'm/s'],
-      ['λ', result?.frictionFactor, '–'], ['ζᵣ', result?.frictionZeta, '–'], ['Hᵥ,R', result?.pipeLossHead, 'm'], ['Hᵥ, gesamt', result?.lossHead, 'm'],
-      ['Δpᵥ', result ? result.pressureLoss / 1000 : undefined, 'kPa'],
+      ['L', pipe.length, 'm'], ['Dᵢ', finite(diameter) ? diameter * 1000 : undefined, 'mm'],
+      ['ΔH', elevationChange, 'm'], ['k', finite(roughness) ? roughness * 1e6 : undefined, 'µm'], ['v', result?.velocity, 'm/s'],
     ]} />
   </TechnicalVisual>;
 }

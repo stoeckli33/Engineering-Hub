@@ -3,7 +3,7 @@ import { formatNumber as fmt } from './units';
 
 export const visualizations = {
   installation: { title: 'Schematische Anlagenvisualisierung' },
-  pipeOrder: { title: 'Rohrnetzskizze · Reihenfolge und Einbauten' },
+  pipeOrder: { title: 'Rohrnetzskizze – Reihenfolge und Einbauten' },
   pipe: { title: 'Rohrabschnitt und Strömung' },
   fitting: { title: 'Verlustelement und Bezugsquerschnitt' },
   waterfall: { title: 'Zusammensetzung der Förderhöhe', initiallyOpen: false },
@@ -24,12 +24,19 @@ export const visualizations = {
 export type VisualId = keyof typeof visualizations;
 interface VisualDefinition { title: string; enabled?: boolean; initiallyOpen?: boolean }
 
-export function TechnicalVisual({ id, children, onToggle }: { id: VisualId; children: ReactNode; onToggle?: (open: boolean) => void }) {
+export function TechnicalVisual({ id, children, onToggle, permanent = false }: {
+  id: VisualId; children: ReactNode; onToggle?: (open: boolean) => void; permanent?: boolean;
+}) {
   const { title, enabled = true, initiallyOpen = true }: VisualDefinition = visualizations[id];
   if (!enabled) return null;
+  const content = <div className="technical-visual-content">{children}</div>;
+  if (permanent) return <section className="technical-visual" data-visual={id} aria-label={title}>
+    <h4 className="technical-visual-title">{title}</h4>
+    {content}
+  </section>;
   return <details className="technical-visual" data-visual={id} open={initiallyOpen} onToggle={(event) => onToggle?.(event.currentTarget.open)}>
     <summary>{title}</summary>
-    <div className="technical-visual-content">{children}</div>
+    {content}
   </details>;
 }
 

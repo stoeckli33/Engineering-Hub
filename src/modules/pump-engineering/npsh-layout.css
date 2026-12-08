@@ -1,0 +1,46 @@
+.npsh-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(4, auto);
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.npsh-field[data-linkable] {
+  grid-template-columns: minmax(0, 1fr) var(--icon-button-size);
+}
+
+.npsh-field[data-linked] .field-control:not([aria-invalid='true']) {
+  border-color: var(--color-warning-border);
+}
+
+.npsh-field > :is(.quantity-controls, .input-field, .select-field) {
+  grid-area: 1 / 1 / span 4 / 2;
+  grid-template-rows: subgrid;
+}
+
+.npsh-field .quantity-controls > .input-field { grid-column: 1; }
+.npsh-field .quantity-controls > .select-field { grid-column: 2; }
+.npsh-field .quantity-controls > :is(.input-field, .select-field) { grid-row: 1 / span 4; }
+
+.npsh-link-button {
+  grid-area: 2 / 2;
+  align-self: center;
+}
+
+.button.is-secondary.npsh-link-button[data-linked] {
+  color: var(--color-warning);
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-soft);
+}
+
+.npsh-results .calculation-values[data-state='invalid'] [data-primary='true'] {
+  color: var(--color-error);
+}
+
+.npsh-loss-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}

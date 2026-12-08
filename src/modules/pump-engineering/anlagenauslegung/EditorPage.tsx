@@ -10,8 +10,8 @@ import type { HydraulicProject, LossElement } from '../../../hydraulics/model';
 import { formatNumber, units } from '../../../hydraulics/units';
 import { ToolPage } from '../../../pages/ToolPage';
 import { ComponentPicker } from '../ComponentPicker';
-import { plantProjectsPath, systemCalculationPath } from '../paths';
-import { setProject, useHydraulicProject, useProjectLibrary } from '../project';
+import { plantProjectsPath } from '../paths';
+import { setProject, useProjectLibrary } from './designProjects';
 import { PumpFieldRow } from '../PumpFieldRow';
 import { QuantityField } from '../QuantityField';
 import { ValidationFields } from '../validationFields';
@@ -149,12 +149,19 @@ function Editor({ project, persisted }: { project: HydraulicProject; persisted: 
         <QuantityField label="Volumenstrom Q" units={units.flow} value={project.flow} onValue={(flow) => commit({ ...project, flow })} />
       </PumpFieldRow>
       <nav className="plant-design-project-links" aria-label="Aktives Anlagenprojekt">
-        <Link to={systemCalculationPath}>Zur Anlagenberechnung</Link>
         <Link to={plantProjectsPath}>Projekte und Vorlagen</Link>
       </nav>
       <details className="pump-disclosure"><summary>Fördermedium</summary>
         <div className="pump-stack">
-          <p className="field-description">{project.fluid.name} · Stoffwerte lassen sich in der Anlagenberechnung bearbeiten.</p>
+          <InputField label="Bezeichnung des Fördermediums" value={project.fluid.name} onChange={(event) => commit({ ...project, fluid: { ...project.fluid, name: event.currentTarget.value } })} />
+          <PumpFieldRow>
+            <QuantityField label="Dichte ρ" units={units.density} value={project.fluid.density} onValue={(density) => commit({ ...project, fluid: { ...project.fluid, density } })} />
+            <QuantityField label={project.fluid.viscosityKind === 'dynamic' ? 'Dynamische Viskosität μ' : 'Kinematische Viskosität ν'}
+              units={project.fluid.viscosityKind === 'dynamic' ? units.dynamicViscosity : units.kinematicViscosity} value={project.fluid.viscosity}
+              onValue={(viscosity) => commit({ ...project, fluid: { ...project.fluid, viscosity } })} />
+            <QuantityField label="Atmosphärendruck (absolut)" units={units.pressure} value={project.fluid.atmosphericPressure}
+              onValue={(atmosphericPressure) => commit({ ...project, fluid: { ...project.fluid, atmosphericPressure } })} />
+          </PumpFieldRow>
           <div className="pump-actions">{mediumReferences.map(({ id, fluid }) => <Button key={id} variant="secondary" onClick={() => commit({ ...project, fluid: { ...fluid } })}>{fluid.name} übernehmen</Button>)}</div>
         </div>
       </details>
@@ -235,8 +242,8 @@ function Editor({ project, persisted }: { project: HydraulicProject; persisted: 
 }
 
 export function DesignEditorPage({ tool }: ToolModuleProps) {
-  const project = useHydraulicProject();
-  const { activeId, persisted } = useProjectLibrary();
+  const { activeId, entries, persisted } = useProjectLibrary();
+  const project = entries.find(({ id }) => id === activeId)!.project;
   return <ToolPage title={tool.title} description={tool.description} className="plant-design pump-workspace">
     <Editor key={activeId} project={project} persisted={persisted} />
   </ToolPage>;

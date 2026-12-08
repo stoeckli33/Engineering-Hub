@@ -1,4 +1,5 @@
 import { hasFixedLoss } from './curve';
+import { withPipeHydraulicValue } from '../../hydraulics/pipeReferenceValues';
 import { calculateSystem } from './hydraulics';
 import type { HydraulicProject } from './model';
 
@@ -37,7 +38,7 @@ export function solveInverse(project: HydraulicProject, options: { head?: number
     return { message: 'Wähle einen aktiven Rohrabschnitt im detaillierten Widerstandsmodell.' };
   }
   const evaluate = (value: number) => {
-    const evaluated = pipeId ? { ...project, pipes: project.pipes.map((pipe) => pipe.id === pipeId ? { ...pipe, [property]: value } : pipe) }
+    const evaluated = pipeId ? { ...project, pipes: project.pipes.map((pipe) => pipe.id === pipeId ? withPipeHydraulicValue(pipe, property, value) : pipe) }
       : { ...project, flow: value };
     const result = calculateSystem({ ...evaluated, target: 'head' }).result;
     return result && result.head - head;

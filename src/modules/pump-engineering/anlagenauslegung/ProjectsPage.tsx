@@ -7,8 +7,9 @@ import { DataTable } from '../../../components/ToolContent';
 import { duplicateProject } from '../../../hydraulics/projectLibrary';
 import { parseHydraulicProject, serializeHydraulicProject } from '../../../hydraulics/projectStorage';
 import { ToolPage } from '../../../pages/ToolPage';
-import { plantEditorPath, systemCalculationPath } from '../paths';
-import { addProject, createProject, deleteProject, openProject, setProject, useProjectLibrary } from '../project';
+import { plantEditorPath } from '../paths';
+import { createProject } from '../projectDefaults';
+import { addProject, deleteProject, openProject, setProject, useProjectLibrary } from './designProjects';
 import { templates } from './diagramEditing';
 
 function exportProject(project: ReturnType<typeof createProject>) {
@@ -54,7 +55,6 @@ export function DesignProjectsPage({ tool }: ToolModuleProps) {
           <td>{entry.project.pipes.length}</td>
           <td><div className="pump-actions">
             <Button variant="secondary" onClick={() => { openProject(entry.id); navigate(plantEditorPath); }}>Im Editor öffnen</Button>
-            <Button variant="secondary" onClick={() => { openProject(entry.id); navigate(systemCalculationPath); }}>In Berechnung öffnen</Button>
             <Button variant="secondary" onClick={() => { addProject(duplicateProject(entry.project)); setRemove(undefined); }}>Duplizieren</Button>
             <Button variant="secondary" onClick={() => setRemove(entry.id)}>Löschen</Button>
           </div>

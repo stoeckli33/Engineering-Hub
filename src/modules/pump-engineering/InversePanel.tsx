@@ -3,6 +3,7 @@ import { Button } from '../../components/Button';
 import { CalculationStep } from '../../components/CalculationStep';
 import { CalculationStatus, CalculationTemplate } from '../../components/CalculationTemplate';
 import { InputSection, SelectField } from '../../components/FormFields';
+import { withPipeHydraulicValue } from '../../hydraulics/pipeReferenceValues';
 import { solveInverse } from './inverse';
 import { CalculationTargetSketch, PipeSectionSketch } from './InstallationVisuals';
 import type { HydraulicProject } from './model';
@@ -44,7 +45,7 @@ export function InversePanel({ project, onChange }: { project: HydraulicProject;
             root ? root.value * (pipeId ? 1000 : 3600) : undefined, pipeId ? 'mm' : 'm³/h', true]]} />
           {root && <Button variant="secondary" onClick={() => {
             const { value } = root;
-            onChange(pipeId ? { ...project, pipes: project.pipes.map((pipe) => pipe.id === pipeId ? { ...pipe, [property]: value } : pipe) } : { ...project, flow: value });
+            onChange(pipeId ? { ...project, pipes: project.pipes.map((pipe) => pipe.id === pipeId ? withPipeHydraulicValue(pipe, property, value) : pipe) } : { ...project, flow: value });
           }}>Ergebnis in die Anlage übernehmen</Button>}
         </>}
         status={solution && <CalculationStatus state={root ? 'valid' : complete ? 'invalid' : 'pending'}>

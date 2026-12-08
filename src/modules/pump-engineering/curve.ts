@@ -1,5 +1,6 @@
 import { calculateSystem } from './hydraulics';
-import type { HydraulicProject } from './model';
+import { isLumpedSuctionActive, type HydraulicProject } from './model';
+import { effectivePipeDiameter } from '../../hydraulics/pipeReferenceValues';
 
 export const curveSeries = {
   head: 'Anlagenkennlinie Hₐ', staticHead: 'Statische Förderhöhe', dynamicHead: 'Dynamische Förderhöhe',
@@ -37,8 +38,9 @@ export function displayedCurveRange(project: HydraulicProject, flows: readonly n
 
 export function hasFixedLoss(project: HydraulicProject) {
   return project.resistance.mode === 'sections' && project.pipes.some((pipe) => (
-    pipe.enabled && !(pipe.side === 'suction' && project.resistance.suctionPercent !== undefined)
-    && pipe.fittings.some((fitting) => fitting.enabled && fitting.value !== 0 && (fitting.method === 'pressure' || fitting.method === 'head'))
+    pipe.enabled && !(pipe.side === 'suction' && isLumpedSuctionActive(project.resistance))
+    && pipe.fittings.some((fitting) => fitting.enabled && fitting.value !== 0
+      && (fitting.method === 'pressure' || (fitting.method === 'head' && fitting.referenceFlow === undefined)))
   ));
 }
 
@@ -47,7 +49,8 @@ export function defaultCurveRange(project: HydraulicProject): [number, number] {
     const flows = project.resistance.points.flatMap(({ flow }) => flow !== undefined && Number.isFinite(flow) && flow >= 0 ? [flow] : []);
     if (flows.length >= 2 && Math.min(...flows) < Math.max(...flows)) return [Math.min(...flows), Math.max(...flows)];
   }
-  const diameters = project.pipes.flatMap(({ enabled, diameter }) => enabled && diameter && diameter > 0 && Number.isFinite(diameter) ? [diameter] : []);
+  const diameters = project.pipes.filter(({ enabled }) => enabled).map(effectivePipeDiameter)
+    .filter((diameter): diameter is number => diameter !== undefined && Number.isFinite(diameter) && diameter > 0);
   const maximum = diameters.length ? 4 * Math.PI * Math.min(...diameters) ** 2 / 4 : 100 / 3600;
   return [0, Number.isFinite(maximum) && maximum > 0 ? maximum : 100 / 3600];
 }

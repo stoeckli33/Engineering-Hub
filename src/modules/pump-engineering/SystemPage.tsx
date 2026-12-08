@@ -8,7 +8,7 @@ import { ToolPage } from '../../pages/ToolPage';
 import { BalancePreview } from './CalculationPreview';
 import { displayedCurveRange, hasFixedLoss } from './curve';
 import { calculateSystem } from './hydraulics';
-import { CalculationTargetSketch, HeadWaterfall, InstallationVisual } from './InstallationVisuals';
+import { CalculationTargetSketch, HeadWaterfall } from './InstallationVisuals';
 import { ImpellerPanel } from './ImpellerPanel';
 import { targetIsAvailable } from './installationMode';
 import { InversePanel } from './InversePanel';
@@ -16,9 +16,7 @@ import { LocalCalculator } from './LocalCalculator';
 import { createHydraulicPump, type HydraulicProject, type PumpSetup } from './model';
 import { NpshPanel } from './NpshPanel';
 import { ParallelPanel } from './ParallelPanel';
-import { plantEditorPath, projectOverviewPath } from './paths';
-import { updateDiagramPipes } from '../../hydraulics/diagram';
-import { PipeEditor } from './PipeEditor';
+import { projectOverviewPath } from './paths';
 import { PowerPanel } from './PowerPanel';
 import { setProject, useHydraulicProject } from './project';
 import { ProjectInputs } from './ProjectInputs';
@@ -31,7 +29,7 @@ import { PumpGroupPanel } from './PumpGroupPanel';
 import { PumpPerformanceDiagrams } from './PumpPerformanceDiagrams';
 import { QuantityField } from './QuantityField';
 import { sources } from './referenceData';
-import { ResistanceEditor } from './ResistanceEditor';
+import { ResistanceSettings } from './ResistanceEditor';
 import { AffinityPanel, PressurePanel, PumpConfiguration, SurgePanel, ViscosityPanel } from './SpecialCalculations';
 import { SystemChart, type OperatingMarkers, type PumpCurve } from './SystemChart';
 import { DetailTables, Rechenweg, ResultSummary, SystemIssues, systemState, targetLabels } from './SystemResults';
@@ -97,7 +95,8 @@ export function SystemPage({ tool }: ToolModuleProps) {
     laufradhydraulik: <ImpellerPanel referenceSpeed={speeds.reference} />,
     energie: <PowerPanel project={project} sources={pumpSources} />,
     npsh: <NpshPanel project={parallelGroup ? { ...project, flow: undefined } : project} sources={parallelGroup ? {} : pumpSources}
-      curve={parallelGroup ? undefined : primaryCurve} range={range} plantResult={result} individualSuctionRequired={parallelGroup} />,
+      curve={parallelGroup ? undefined : primaryCurve} range={range} plantResult={result} individualSuctionRequired={parallelGroup}
+      onSettingsChange={(npsh) => setProject({ ...project, npsh })} />,
     pumpenschaltungen: <div className="pump-stack"><PumpConfiguration />
       {!project.diagram && <PumpGroupPanel project={project} first={primaryCurve} second={secondary} combined={combined}
         activeOperating={useCombined ? operating : undefined} onSetup={updatePumpSetup} />}
@@ -149,13 +148,6 @@ export function SystemPage({ tool }: ToolModuleProps) {
     </details>;
   }
 
-  const resistanceInputs = <ResistanceEditor resistance={project.resistance} onChange={(resistance) => setProject({ ...project, resistance })} />;
-  const resistanceFormulas = <details className="pump-disclosure"><summary>Ergänzungen zu den Widerstandsformeln</summary>
-    <PumpFormulas ids={project.resistance.mode === 'sections' ? ['friction', 'loss'] : ['curve']} />
-  </details>;
-  const visualProject = project.resistance.mode === 'sections' ? project : { ...project, pipes: [] };
-  const resistanceVisual = <div className="pump-stack"><InstallationVisual project={visualProject} result={result} />{resistanceFormulas}</div>;
-
   return <ToolPage className="pump-workspace" title={tool.title} description={tool.description}
     introduction={<div className="pump-project-setup"><section className="tool-section" aria-labelledby="hydraulic-project-heading">
       <h2 className="tool-section-title" id="hydraulic-project-heading">Projektname</h2>
@@ -166,7 +158,6 @@ export function SystemPage({ tool }: ToolModuleProps) {
       <div className="pump-actions">
         <Button variant="secondary" onClick={() => reveal(resistanceSection.current)}>Rohrabschnitte und Armaturen</Button>
         {!project.diagram && <Button variant="secondary" onClick={openPumpGroup}>Pumpenkennlinien verschalten</Button>}
-        <Link to={plantEditorPath}>Zum Anlageneditor</Link>
       </div>
     </section>
       <section className="tool-section" aria-labelledby="hydraulic-target-heading">
@@ -195,11 +186,7 @@ export function SystemPage({ tool }: ToolModuleProps) {
       </div></ValidationFields.Provider>,
       settings: <ValidationFields.Provider value={analysis.issues}>
         <details className="pump-disclosure" ref={resistanceSection} open><summary>Widerstände und Rohrabschnitte</summary>
-          {project.resistance.mode === 'sections'
-            ? <PipeEditor pipes={project.pipes} sketch={project} systemResult={result}
-                setup={{ inputs: resistanceInputs, visual: resistanceVisual }}
-                onChange={(pipes) => setProject(updateDiagramPipes(project, pipes))} />
-            : <div className="pump-resistance-layout">{resistanceInputs}{resistanceVisual}</div>}
+          <ResistanceSettings project={project} result={result} onChange={setProject} />
         </details>
       </ValidationFields.Provider>,
       results: <div className="pump-stack">

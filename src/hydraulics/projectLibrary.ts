@@ -20,17 +20,17 @@ export function parseProjectLibrary(json: string): ProjectLibrary | undefined {
   } catch { return undefined; }
 }
 
-export function readProjectLibrary() {
+export function readProjectLibrary(storageKey = key) {
   try {
-    const json = globalThis.localStorage?.getItem(key);
+    const json = globalThis.localStorage?.getItem(storageKey);
     return json ? parseProjectLibrary(json) : undefined;
   } catch { return undefined; }
 }
 
-export function writeProjectLibrary(library: ProjectLibrary) {
+export function writeProjectLibrary(library: ProjectLibrary, storageKey = key) {
   try {
     if (!globalThis.localStorage) return false;
-    globalThis.localStorage.setItem(key, JSON.stringify({ version: 1, ...library }, finiteJson));
+    globalThis.localStorage.setItem(storageKey, JSON.stringify({ version: 1, ...library }, finiteJson));
     return true;
   } catch { return false; }
 }

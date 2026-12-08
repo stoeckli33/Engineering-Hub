@@ -11,12 +11,14 @@ import { finite } from './specialHydraulics';
 import { formatNumber as fmt, parseDecimal, units } from './units';
 
 const columns = [
-  ['flow', 'Q', 'Volumenstrom Q', units.flow[0]],
-  ['head', 'H', 'Förderhöhe H', units.length[0]],
-  ['efficiency', 'η', 'Pumpenwirkungsgrad η', units.percent[0]],
-  ['required', 'NPSH erf.', 'NPSH erforderlich', units.length[0]],
-  ['shaft', 'P_W', 'Wellenleistung P_W', units.power[0]],
+  ['flow', 'Q', 'Volumenstrom Q', units.flow],
+  ['head', 'H', 'Förderhöhe H', units.length],
+  ['efficiency', 'η', 'Pumpenwirkungsgrad η', units.percent],
+  ['required', <>NPSH<sub>erf</sub></>, 'NPSH erforderlich', units.length],
+  ['shaft', <>P<sub>W</sub></>, 'Wellenleistung P_W', units.power],
 ] as const;
+
+type CurveColumn = typeof columns[number][0];
 
 function text(value?: number, scale = 1) {
   return finite(value) && finite(value * scale) ? fmt(value * scale) : '–';
@@ -42,11 +44,13 @@ export function PumpCurveInputs({ rows, onRows, issue }: {
   rows: PumpCurveRow[]; onRows: (rows: PumpCurveRow[]) => void; issue?: CurveIssue;
 }) {
   const [clipboardMessage, setClipboardMessage] = useState('');
+  const [unitSelections, setUnitSelections] = useState<Partial<Record<CurveColumn, number>>>({});
+  const fields = columns.map(([key, short, label, available]) => ({ key, short, label, available, unit: available[unitSelections[key] ?? 0] }));
   return <div className="pump-stack" tabIndex={0} aria-label="Stützpunkte eingeben oder aus Excel einfügen" onPaste={(event) => {
     const raw = event.clipboardData.getData('text');
     if (!/[\t;\n]/.test(raw)) return;
     event.preventDefault();
-    const parsed = parseCurveClipboard(raw);
+    const parsed = parseCurveClipboard(raw, fields.map(({ unit }) => unit.factor));
     if (!parsed) { setClipboardMessage('Die eingefügten Zeilen müssen in der Reihenfolge Q, H, η, NPSH und P stehen.'); return; }
     const existing = rows.filter(({ values }) => Object.values(values).some((value) => value !== undefined));
     const imported = parsed.map((values) => ({ id: newId(), values }));
@@ -54,13 +58,20 @@ export function PumpCurveInputs({ rows, onRows, issue }: {
     onRows(next.length >= 3 ? next : [...next, ...createPumpCurveRows().slice(next.length)]);
     setClipboardMessage(imported.length + ' Kennlinienpunkte eingefügt.');
   }}>
-    <p className="field-description">Mindestens drei Q-H-Punkte bei gleicher Drehzahl eingeben. Excel-Zeilen lassen sich in Spaltenreihenfolge einfügen.</p>
-    <DataTable className="pump-curve-entry" caption="Stützpunkte der Pumpenkennlinie">
-      <thead><tr><th scope="col">Punkt</th>{columns.map(([key, short, label, unit]) => <th key={key} scope="col" title={label}>{short} [{unit.label}]</th>)}<th scope="col">Aktion</th></tr></thead>
+    <p className="field-description">Mindestens drei Q-H-Punkte bei gleicher Drehzahl eingeben. Excel-Zeilen lassen sich in Spaltenreihenfolge und in den gewählten Einheiten einfügen.</p>
+    <div role="region" tabIndex={0} aria-label="Eingabetabelle der Pumpenkennlinie" className="pump-curve-scroll"><DataTable className="pump-curve-entry" caption="Stützpunkte der Pumpenkennlinie">
+      <colgroup><col className="pump-curve-point-column" />{fields.map(({ key }) => <col key={key} data-curve-column={key} />)}<col className="pump-curve-action-column" /></colgroup>
+      <thead><tr><th scope="col" aria-label="Punkt">Nr.</th>{fields.map(({ key, short, label, unit, available }) => <th key={key} scope="col" title={label} data-curve-column={key}>
+        <div className="pump-curve-heading"><span className="pump-curve-symbol">{short}</span>{available.length === 1 ? <span>[{unit.label}]</span> :
+          <select className="field-control" aria-label={`Einheit für ${label}`} value={unitSelections[key] ?? 0}
+            onChange={(event) => setUnitSelections({ ...unitSelections, [key]: Number(event.currentTarget.value) })}>
+            {available.map((item, index) => <option key={item.label} value={index}>{item.label}</option>)}
+          </select>}</div>
+      </th>)}<th scope="col">Aktion</th></tr></thead>
       <tbody>{rows.map((row, index) => (
         <tr key={row.id}><th scope="row">{index + 1}</th>
-          {columns.map(([key, , label, unit]) => <td key={key}>
-            <CurveCell label={label + ', Punkt ' + (index + 1) + ' [' + unit.label + ']'}
+          {fields.map(({ key, label, unit }) => <td key={key}>
+            <CurveCell key={unit.label} label={label + ', Punkt ' + (index + 1) + ' [' + unit.label + ']'}
               invalid={issue?.row === index && issue.fields.includes(key)} value={row.values[key]} factor={unit.factor}
               onChange={(value) => onRows(rows.map((item) => item.id === row.id
                 ? { ...row, values: { ...row.values, [key]: value } } : item))} />
@@ -68,7 +79,7 @@ export function PumpCurveInputs({ rows, onRows, issue }: {
           <td><Button variant="secondary" aria-label={'Kennlinienpunkt ' + (index + 1) + ' entfernen'} onClick={() => onRows(rows.filter(({ id }) => id !== row.id))}>×</Button></td>
         </tr>
       ))}</tbody>
-    </DataTable>
+    </DataTable></div>
     <div className="pump-actions"><Button variant="secondary" onClick={() => onRows([...rows, { id: newId(), values: {} }])}>+ Kennlinienpunkt hinzufügen</Button></div>
     {clipboardMessage && <p className="field-description" role="status">{clipboardMessage}</p>}
   </div>;

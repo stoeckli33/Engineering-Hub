@@ -1,5 +1,9 @@
-import type { Boundary, HydraulicProject, LossElement, PipeSegment } from './model';
+import { isLumpedSuctionActive, type Boundary, type HydraulicProject, type LossElement, type PipeSegment } from './model';
 import { diagramPath } from './diagram';
+import { resolveGeodeticElevation } from './elevation';
+import { findAdjacentReferencePipe, resolveReferenceFitting } from './fittingReferenceValues';
+import { effectivePipeDiameter, effectivePipeRoughness } from './pipeReferenceValues';
+import { lossCatalog } from './referenceData';
 import { formatNumber as n, gravity as GRAVITY } from './units';
 import { absolutePressure, circularArea, darcyFrictionFactor, flowVelocity, LAMINAR_LIMIT, massFlowRate, pressureDropAtFlow,
   reynoldsNumber, TURBULENT_LIMIT, valvePressureDrop, velocityHead as kineticHead,
@@ -48,6 +52,7 @@ export interface FittingResult {
   lossHead: number;
   pressureLoss: number;
   source: string;
+  category?: 'valve' | 'fitting';
   trace: TraceStep[];
 }
 
@@ -63,6 +68,8 @@ export interface PipeResult {
   frictionZeta: number | null;
   pipeLossHead: number;
   fittingLossHead: number;
+  valveLossHead: number;
+  formLossHead: number;
   fittingZeta: number | null;
   lossHead: number;
   pressureLoss: number;
@@ -227,9 +234,14 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
       substitution = `${count} · ${n(entered)} Pa / (${n(rhoG)} N/m³)`;
       break;
     case 'head':
-      lossHead = count * entered;
-      formula = 'Hᵥᵢ = Anzahl · Hᵥ,Einzel';
-      substitution = `${count} · ${n(entered)} m`;
+      if (referenceFlow !== undefined && !isPositive(referenceFlow)) {
+        addIssue(issues, `${name}: der Referenzvolumenstrom muss grösser als null sein.`, 'error', `${field}.referenceFlow`);
+        return undefined;
+      }
+      lossHead = referenceFlow === undefined ? count * entered : count * pressureDropAtFlow(flow, referenceFlow, entered);
+      formula = referenceFlow === undefined ? 'Hᵥᵢ = Anzahl · Hᵥ,Einzel' : 'Hᵥᵢ = N · Hᵥ,ref · (Q/Q_ref)²';
+      substitution = `${count} · ${n(entered)} m${referenceFlow === undefined ? '' : ` · (${n(flow)} m³/s / (${n(referenceFlow)} m³/s))²`}`;
+      if (referenceFlow !== undefined) assumption = ' Quadratische Skalierung bei gleichbleibender Geräteeinstellung und gleichem Medium.';
       break;
     case 'coefficient':
       formulaSource = DIFFUSER_SOURCE;
@@ -362,7 +374,7 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
     }
   }
 
-  if ((method === 'pressure' || method === 'head') && lossHead > 0) {
+  if ((method === 'pressure' || (method === 'head' && referenceFlow === undefined)) && lossHead > 0) {
     addIssue(issues, flow === 0
       ? `${name}: ein direkt eingegebener Verlust grösser null wird trotz Q = 0 übernommen. Prüfe, ob er für diesen Punkt gilt.`
       : `${name}: der direkt eingegebene Verlust gilt für den gewählten Berechnungspunkt. Ohne weitere Daten ist kein Volumenstromgesetz bekannt.`, 'warning');
@@ -384,13 +396,17 @@ function fittingLoss(fitting: LossElement, pipeDiameter: number, pipeArea: numbe
   }
   return { id: fitting.id, name, velocity, referenceArea: area,
     referenceDiameter: reference === 'pipe' ? pipeDiameter : reference === 'diameter' ? referenceSize : undefined,
-    zeta, lossHead, pressureLoss, source, trace: trace.slice(firstStep) };
+    zeta, lossHead, pressureLoss, source,
+    category: fitting.componentCategory ?? (lossCatalog.find(({ id }) => id === fitting.kind)?.category === 'Ventile' ? 'valve' : 'fitting'),
+    trace: trace.slice(firstStep) };
 }
 
-function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResult | undefined {
+function calculatePipe(pipe: PipeSegment, context: CalculationContext, adjacentPipe?: PipeSegment): PipeResult | undefined {
   const { flow, kinematicViscosity, rhoG, trace, issues } = context;
   const firstStep = trace.length;
-  const { diameter, length, roughness, frictionMode } = pipe;
+  const { length, frictionMode } = pipe;
+  const diameter = effectivePipeDiameter(pipe);
+  const roughness = effectivePipeRoughness(pipe);
   const name = pipe.name.trim() || pipe.id;
   const field = `pipe.${pipe.id}`;
   if (!isPositive(diameter)) addIssue(issues, `${name}: gib einen positiven Rohrinnendurchmesser D ein.`, inputSeverity(diameter), `${field}.diameter`);
@@ -471,38 +487,64 @@ function calculatePipe(pipe: PipeSegment, context: CalculationContext): PipeResu
   const pipeTrace = trace.slice(firstStep);
 
   const fittings = pipe.fittings.filter((element) => element.enabled)
+    .map((element) => resolveReferenceFitting(element, pipe, adjacentPipe))
     .map((element) => fittingLoss(element, diameter, area, context))
     .filter((entry) => entry !== undefined);
   const fittingLossHead = fittings.reduce((sum, fitting) => sum + fitting.lossHead, 0);
+  const valveLossHead = fittings.reduce((sum, fitting) => sum + (fitting.category === 'valve' ? fitting.lossHead : 0), 0);
+  const formLossHead = fittings.reduce((sum, fitting) => sum + (fitting.category === 'fitting' ? fitting.lossHead : 0), 0);
   const fittingZeta = velocityHead > 0 ? fittingLossHead / velocityHead : fittings.length === 0 ? 0 : null;
   const lossHead = pipeLossHead + fittingLossHead;
-  return { id: pipe.id, name, flow, area, velocity, reynolds, regime, frictionFactor, frictionZeta: pipeZeta, pipeLossHead, fittingLossHead, fittingZeta, lossHead,
+  return { id: pipe.id, name, flow, area, velocity, reynolds, regime, frictionFactor, frictionZeta: pipeZeta, pipeLossHead, fittingLossHead, valveLossHead, formLossHead, fittingZeta, lossHead,
     pressureLoss: rhoG * lossHead, fittings, trace: pipeTrace };
 }
 
-export function analyzePipe(pipe: PipeSegment, flow: number | undefined, fluid: HydraulicProject['fluid']) {
+export function analyzePipe(pipe: PipeSegment, flow: number | undefined, fluid: HydraulicProject['fluid'], adjacentPipe?: PipeSegment) {
   const issues: AnalysisIssue[] = [];
   const trace: TraceStep[] = [];
   const viscosity = resolveViscosity(fluid);
   if (!pipe.enabled || !isNonNegative(flow) || !isPositive(fluid.density) || !viscosity) return { issues, trace };
-  const result = calculatePipe(pipe, { flow, kinematicViscosity: viscosity.kinematic, rhoG: fluid.density * GRAVITY, issues, trace });
+  const result = calculatePipe(pipe, { flow, kinematicViscosity: viscosity.kinematic, rhoG: fluid.density * GRAVITY, issues, trace }, adjacentPipe);
   if (issues.some(blocksCalculation) || trace.some(({ value }) => !Number.isFinite(value))) return { issues, trace: [] };
   return { issues, trace, result };
 }
 
-export function suctionLossAt(project: HydraulicProject, flow: number, fluid = project.fluid) {
+export function suctionLossBreakdownAt(project: HydraulicProject, flow: number, fluid = project.fluid): { pipe?: number; fittings?: number; total: number } | undefined {
   const path = diagramPath(project);
   if (path && 'issue' in path) return undefined;
   if (path) project = { ...project, pipes: path.pipes };
-  if (project.resistance.mode !== 'sections' || project.resistance.suctionPercent !== undefined) return undefined;
-  let head = 0;
-  for (const pipe of project.pipes) {
-    if (!pipe.enabled || pipe.side !== 'suction') continue;
-    const result = analyzePipe(pipe, flow, fluid).result;
+  if (project.resistance.mode !== 'sections' || !isNonNegative(flow) || !isPositive(fluid.density)) return undefined;
+  const viscosity = resolveViscosity(fluid);
+  if (!viscosity) return undefined;
+  const issues: AnalysisIssue[] = [];
+  const context = { flow, kinematicViscosity: viscosity.kinematic, rhoG: fluid.density * GRAVITY, issues, trace: [] };
+  const lumped = isLumpedSuctionActive(project.resistance);
+  const active = project.pipes.filter((pipe) => pipe.enabled);
+  if (usesConnectedPipeGeometry(project, active) && hasBranchingConnections(active)) return undefined;
+  const selected = active.filter((pipe) => pipe.side === (lumped ? 'discharge' : 'suction'));
+  if (!selected.length) return undefined;
+  let pipe = 0;
+  let fittings = 0;
+  for (const section of selected) {
+    const result = calculatePipe(section, context, findAdjacentReferencePipe(section, active));
     if (!result) return undefined;
-    head += result.lossHead;
+    pipe += result.pipeLossHead;
+    fittings += result.fittingLossHead;
   }
-  return isNonNegative(head) ? head : undefined;
+  if (issues.some(blocksCalculation) || !isNonNegative(pipe + fittings)) return undefined;
+  if (!lumped) return { pipe, fittings, total: pipe + fittings };
+  const total = proportionalSuctionHead(project.resistance.suctionPercent, pipe + fittings);
+  return total === undefined ? undefined : { total };
+}
+
+export function suctionLossAt(project: HydraulicProject, flow: number, fluid = project.fluid) {
+  return suctionLossBreakdownAt(project, flow, fluid)?.total;
+}
+
+function proportionalSuctionHead(percent: number | undefined, discharge: number) {
+  if (!isNonNegative(percent)) return undefined;
+  const total = (percent / 100) * discharge;
+  return isNonNegative(total) ? total : undefined;
 }
 
 function isTank(boundary: Boundary) {
@@ -517,6 +559,17 @@ function checkExit(pipes: PipeSegment[], project: HydraulicProject, context: Cal
   } else if (terminalTank && pipes.length > 0 && exits.length === 0 && context.flow > 0) {
     addIssue(context.issues, 'Für den Austritt in den Behälter ist kein Austrittsverlust erfasst. Falls der Strahl im Behälter dissipiert, ergänze das entsprechende Bauteil.', 'warning');
   }
+}
+
+export function hasBranchingConnections(pipes: readonly PipeSegment[]) {
+  return (['startNode', 'endNode'] as const).some((key) => {
+    const nodes = pipes.filter(({ enabled }) => enabled).map((pipe) => pipe[key].trim()).filter(Boolean);
+    return new Set(nodes).size < nodes.length;
+  });
+}
+
+function usesConnectedPipeGeometry(project: HydraulicProject, pipes: readonly PipeSegment[]) {
+  return project.elevation !== undefined || pipes.some(({ elevationChange }) => elevationChange !== undefined);
 }
 
 function calculateResistance(project: HydraulicProject, context: CalculationContext) {
@@ -559,11 +612,17 @@ function calculateResistance(project: HydraulicProject, context: CalculationCont
     return { pipes, lossHead };
   }
 
-  const enabled = project.pipes.filter((pipe) => pipe.enabled && (suctionPercent === undefined || pipe.side !== 'suction'));
+  const lumped = isLumpedSuctionActive(project.resistance);
+  const active = project.pipes.filter((pipe) => pipe.enabled);
+  if (usesConnectedPipeGeometry(project, active) && hasBranchingConnections(active)) {
+    addIssue(issues, 'Die Rohrabschnitte bilden eine Verzweigung. Verwende die Berechnung paralleler Rohrleitungszweige für die zugehörigen Teilströme.', 'error', 'resistance.mode');
+    return undefined;
+  }
+  const enabled = active.filter((pipe) => !lumped || pipe.side !== 'suction');
   checkExit(enabled, project, context);
   let dischargeLossHead = 0;
   for (const pipe of enabled) {
-    const result = calculatePipe(pipe, context);
+    const result = calculatePipe(pipe, context, findAdjacentReferencePipe(pipe, enabled));
     if (!result) continue;
 
     pipes.push(result);
@@ -571,20 +630,21 @@ function calculateResistance(project: HydraulicProject, context: CalculationCont
   }
 
   let suctionLossHead = 0;
-  if (suctionPercent !== undefined) {
-    if (!isNonNegative(suctionPercent) || !enabled.some((pipe) => pipe.side === 'discharge')) {
-      addIssue(issues, 'Ein prozentualer Saugverlust benötigt einen nichtnegativen Prozentsatz und mindestens eine aktive Druckleitung.', 'error', 'resistance.suctionPercent');
+  if (lumped) {
+    const proportional = proportionalSuctionHead(suctionPercent, dischargeLossHead);
+    if (proportional === undefined || !enabled.some((pipe) => pipe.side === 'discharge')) {
+      addIssue(issues, 'Ein prozentualer Saugverlust benötigt einen nichtnegativen Prozentsatz und mindestens eine aktive Druckleitung.', inputSeverity(suctionPercent), 'resistance.suctionPercent');
       return undefined;
     }
-    suctionLossHead = dischargeLossHead * suctionPercent / 100;
-    addStep(trace, 'Pauschaler Saugverlust', 'Hᵥ,S = Anteil/100 · Hᵥ,D', `${n(suctionPercent)} / 100 · ${n(dischargeLossHead)} m`, suctionLossHead, 'm', SUCTION_LOSS_SOURCE, 'Der eingegebene Anteil ersetzt die expliziten Saugverluste.');
+    suctionLossHead = proportional;
+    addStep(trace, 'Pauschaler Saugverlust', 'Hᵥ,S = Anteil/100 · Hᵥ,D', `${n(suctionPercent!)} / 100 · ${n(dischargeLossHead)} m`, suctionLossHead, 'm', SUCTION_LOSS_SOURCE, 'Der eingegebene Anteil ersetzt die expliziten Saugverluste.');
     addIssue(issues, 'Der prozentuale Saugverlust ersetzt die Berechnung einzelner Saugabschnitte.', 'warning');
   }
 
   const lossHead = pipes.reduce((sum, pipe) => sum + pipe.lossHead, suctionLossHead);
   const terms = [...pipes.map((pipe) => pipe.lossHead), suctionLossHead].filter((value) => value !== 0);
-  addStep(trace, 'Modellierte Verlusthöhe', 'ΣHᵥ = Σ(Hᵥᴿ + ΣHᵥᵢ) + Hᵥ,S,pauschal', terms.map((value) => `${n(value)} m`).join(' + ') || '0 m', lossHead, 'm', PIPE_SOURCE);
-  return { pipes, lossHead, lumpedSuctionHead: suctionPercent === undefined ? undefined : suctionLossHead };
+  addStep(trace, 'Modellierte Verlusthöhe', lumped ? 'ΣHᵥ = Σ(Hᵥᴿ + ΣHᵥᵢ) + Hᵥ,S,pauschal' : 'ΣHᵥ = Σ(Hᵥᴿ + ΣHᵥᵢ)', terms.map((value) => `${n(value)} m`).join(' + ') || '0 m', lossHead, 'm', PIPE_SOURCE);
+  return { pipes, lossHead, lumpedSuctionHead: lumped ? suctionLossHead : undefined };
 }
 
 function boundaryResult(absolutePressure: number, atmosphericPressure: number, density: number, elevation: number, velocity: number): BoundaryResult {
@@ -623,6 +683,8 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
   const viscosity = resolveViscosity(fluid);
 
   const closedLoop = layout === 'closed-loop';
+  const heights = resolveGeodeticElevation(project);
+  issues.push(...heights.issues);
   if (!isNonNegative(flow)) addIssue(issues, 'Gib einen Volumenstrom Q ab 0 ein.', inputSeverity(flow), 'flow');
   if (!isPositive(density)) addIssue(issues, 'Gib eine positive Dichte ρ ein.', inputSeverity(density), 'fluid.density');
   if (!isPositive(fluid.viscosity)) addIssue(issues, 'Gib eine positive Viskosität ein.', inputSeverity(fluid.viscosity), 'fluid.viscosity');
@@ -640,14 +702,16 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
   }
   const atmosphere = isPositive(atmosphericPressure) ? atmosphericPressure : 0;
   const datum = { elevation: 0, pressureAbsolute: 0, velocity: 0 };
-  const inletBoundary = closedLoop ? project.loopBoundary ?? { kind: 'pipe-section', pressureReference: 'absolute' } : project.inlet;
+  const inletBoundary = closedLoop ? project.loopBoundary ?? { kind: 'pipe-section', pressureReference: 'absolute' }
+    : { ...project.inlet, elevation: heights.inletElevation ?? (project.elevation?.mode === 'manual' ? 0 : undefined) };
+  const outletBoundary = { ...project.outlet, elevation: heights.outletElevation };
   const knownFlow = isNonNegative(flow) ? flow : 0;
   const loopIssues: AnalysisIssue[] = [];
   const loopData = closedLoop && project.loopReference ? readBoundary(inletBoundary, 'loop', knownFlow, atmosphere, false, loopIssues) : undefined;
   const usesReference = !closedLoop || Boolean(loopData && !loopIssues.length && atmosphere > 0);
   issues.push(...loopIssues.map((issue) => ({ ...issue, severity: 'warning' as const })));
   const inletData = closedLoop ? usesReference ? loopData : datum : readBoundary(inletBoundary, 'inlet', knownFlow, atmosphere, target === 'inlet-pressure', issues);
-  const outletData = closedLoop ? inletData : readBoundary(project.outlet, 'outlet', knownFlow, atmosphere, target === 'outlet-pressure', issues);
+  const outletData = closedLoop ? inletData : readBoundary(outletBoundary, 'outlet', knownFlow, atmosphere, target === 'outlet-pressure', issues);
   if (!isNonNegative(flow) || !isPositive(density) || !viscosity) return { issues };
   if (!inletData || !outletData || issues.some(blocksCalculation)) return { issues };
 
@@ -669,7 +733,7 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
     return { issues };
   }
 
-  const geodeticHead = outletData.elevation - inletData.elevation;
+  const geodeticHead = heights.head ?? (outletData.elevation - inletData.elevation);
   const velocityHead = (outletData.velocity ** 2 - inletData.velocity ** 2) / (2 * GRAVITY);
   const modelledLossHead = validResistance ? resistance.lossHead : undefined;
   const { pressureAbsolute: inletGiven } = inletData;
@@ -730,8 +794,10 @@ export function calculateSystem(project: HydraulicProject): SystemAnalysis {
   }
   addStep(trace, 'Massenstrom', 'ṁ = ρ·Q', `${densityInput} · ${n(flow)} m³/s`, massFlow, 'kg/s', ENERGY_SOURCE);
   if (inlet) traceBoundary(trace, closedLoop ? 'Gemeinsamer Bilanzpunkt' : 'Eintritt', inletBoundary, inlet, inletData.elevation, density, flow, target === 'inlet-pressure');
-  if (!closedLoop && outlet) traceBoundary(trace, 'Austritt', project.outlet, outlet, outletData.elevation, density, flow, target === 'outlet-pressure');
-  addStep(trace, 'Geodätischer Anteil', 'Δz = zₐ − zₑ', `${n(outletData.elevation)} m − ${n(inletData.elevation)} m`, geodeticHead, 'm', ENERGY_SOURCE);
+  if (!closedLoop && outlet) traceBoundary(trace, 'Austritt', outletBoundary, outlet, outletData.elevation, density, flow, target === 'outlet-pressure');
+  if (!closedLoop && project.elevation?.mode === 'manual') addStep(trace, 'Geodätischer Anteil', 'Δz = H_geo,manuell', `${n(geodeticHead)} m`, geodeticHead, 'm', 'Projekteingabe');
+  else addStep(trace, 'Geodätischer Anteil', 'Δz = zₐ − zₑ', `${n(outletData.elevation)} m − ${n(inletData.elevation)} m`, geodeticHead, 'm', ENERGY_SOURCE,
+    heights.automatic ? 'Höhendifferenz zwischen den Bilanzgrenzen aus Rohrnetz und Anschlussversätzen.' : undefined);
   addStep(trace, 'Druckhöhe', 'ΔHₚ = (pₐ − pₑ)/(ρ·g)', `(${n(outletAbsolute)} Pa − ${n(inletAbsolute)} Pa) / (${densityInput} · ${GRAVITY} m/s²)`, pressureHead, 'm', ENERGY_SOURCE);
   addStep(trace, 'Geschwindigkeitshöhendifferenz', 'ΔHᵥₑₗ = (vₐ² − vₑ²)/(2·g)', `((${n(outletData.velocity)} m/s)² − (${n(inletData.velocity)} m/s)²) / (2 · ${GRAVITY} m/s²)`, velocityHead, 'm', ENERGY_SOURCE);
   addStep(trace, 'Statische Förderhöhe', 'H_stat = Δz + ΔHₚ', `${n(geodeticHead)} m + ${n(pressureHead)} m`, staticHead, 'm', ENERGY_SOURCE);

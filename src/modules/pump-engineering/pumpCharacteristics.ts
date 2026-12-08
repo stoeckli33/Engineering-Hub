@@ -165,7 +165,8 @@ export function affinityParabola(reference: Partial<PumpPoint>, scaledFlow?: num
   }).filter(({ flow, head: value }) => finite(flow) && finite(value));
 }
 
-export function parseCurveClipboard(text: string): Partial<PumpPoint>[] | undefined {
+export function parseCurveClipboard(text: string, factors: readonly number[] = [1 / 3600, 1, 0.01, 1, 1000]): Partial<PumpPoint>[] | undefined {
+  if (factors.length !== 5 || factors.some((factor) => !Number.isFinite(factor) || factor <= 0)) return undefined;
   const lines = text.replace(/\r/g, '').split('\n').filter((line) => line.trim());
   if (!lines.length) return undefined;
   if (/^(?:q\b|volumenstrom\b|förderstrom\b)/i.test(lines[0].trim())) lines.shift();
@@ -173,10 +174,11 @@ export function parseCurveClipboard(text: string): Partial<PumpPoint>[] | undefi
   for (const line of lines) {
     const columns = line.split(line.includes('\t') ? '\t' : ';');
     if (columns.length < 2 || columns.length > 5) return undefined;
-    const [q, head, efficiency, required, power] = columns.map(parseDecimal);
-    if (!finite(q) || !finite(head) || [efficiency, required, power].some((value) => value !== undefined && !finite(value))) return undefined;
-    rows.push({ flow: q / 3600, head, efficiency: efficiency === undefined ? undefined : efficiency / 100,
-      required, shaft: power === undefined ? undefined : power * 1000 });
+    const parsed = columns.map((column) => parseDecimal(column));
+    if (parsed.some((value, index) => value === undefined && columns[index].trim() !== '')) return undefined;
+    const [flow, head, efficiency, required, shaft] = parsed.map((value, index) => value === undefined ? undefined : value * factors[index]);
+    if (!finite(flow) || !finite(head) || [efficiency, required, shaft].some((value) => value !== undefined && !finite(value))) return undefined;
+    rows.push({ flow, head, efficiency, required, shaft });
   }
   return rows.length ? rows : undefined;
 }

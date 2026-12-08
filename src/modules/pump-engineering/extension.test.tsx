@@ -215,7 +215,9 @@ describe('suction reserve', () => {
     expect(low).toBeGreaterThan(0);
     expect(suctionLossAt(current, 0.02)).toBeCloseTo(low * 4);
     expect(suctionLossAt({ ...current, pipes: current.pipes.slice(0, 1) }, 0.02)).toBeCloseTo(low * 4);
-    expect(suctionLossAt({ ...current, resistance: { mode: 'sections', points: [], suctionPercent: 10 } }, 0.02)).toBeUndefined();
+    const dischargeOnly = { ...current, pipes: current.pipes.filter(({ side }) => side === 'discharge').map((section) => ({ ...section, side: 'suction' as const })) };
+    expect(suctionLossAt({ ...current, resistance: { mode: 'sections', points: [], suctionPercent: 10 } }, 0.02))
+      .toBeCloseTo(suctionLossAt(dischargeOnly, 0.02)! * 0.1);
     const manufacturer = [{ flow: 0, value: 7 }, { flow: 0.02, value: 9 }];
     const samples = sampleNpshCurve([0, 0.03], manufacturer, (flow) => ({ ...suction, suctionLoss: suctionLossAt(current, flow) }));
     expect(samples.points[0]).toMatchObject({ available: 9, required: 7 });
