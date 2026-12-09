@@ -1,0 +1,78 @@
+.plant-catalog-layout,
+.plant-catalog-search,
+.plant-catalog-preview,
+.plant-catalog-lookup,
+.plant-profile-facts {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  gap: var(--space-3);
+}
+
+.plant-catalog-layout { align-items: start; }
+.plant-catalog-layout:has(> .plant-catalog-preview) { grid-template-columns: minmax(0, 1fr); }
+.plant-catalog-layout > .plant-catalog-lookup { grid-column: 1 / -1; }
+
+@media (min-width: 48rem) {
+  .plant-catalog-layout:has(> .plant-catalog-preview) { grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1fr); }
+}
+
+.plant-catalog-search p,
+.plant-profile-facts p,
+.plant-catalog-lookup p,
+.plant-catalog-preview h3 { margin: 0; }
+
+.plant-catalog-preview {
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  padding: var(--space-3);
+}
+
+.plant-catalog-matches,
+.plant-catalog-sources {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.plant-catalog-matches {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  max-block-size: 25rem;
+  overflow: auto;
+  overscroll-behavior-block: contain;
+  padding: var(--space-1);
+}
+
+.plant-catalog-matches .button {
+  inline-size: 100%;
+  block-size: 100%;
+  white-space: normal;
+  text-align: start;
+  justify-content: start;
+}
+
+.plant-catalog-matches .button[aria-pressed='true'] {
+  background-color: var(--color-accent-soft);
+  border-color: var(--color-accent-border);
+}
+
+.plant-catalog-sources small { display: block; color: var(--color-text-secondary); }
+.plant-catalog-sources { overflow-wrap: anywhere; }
+
+.plant-profile-facts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.plant-profile-facts dt { color: var(--color-text-secondary); font-size: 0.82rem; }
+.plant-profile-facts dd { margin: 0; overflow-wrap: anywhere; }
+.plant-catalog-disclosure { min-inline-size: 0; border-block-start: 1px solid var(--color-border); }
+.plant-catalog-disclosure[open] > :not(summary) { margin-block-start: var(--space-3); }
+.plant-catalog-disclosure > summary { cursor: pointer; padding-block: var(--space-2); }
+.plant-catalog-disclosure pre { max-inline-size: 100%; overflow: auto; padding: var(--space-2); background: var(--color-background); }
+.plant-catalog-lookup > .button { justify-self: start; white-space: normal; }

@@ -158,7 +158,7 @@
   font-size: var(--card-description-size);
   text-align: center;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 .button.cabinet-plant:hover:not(:disabled),
@@ -197,3 +197,14 @@
   fill: var(--color-text-secondary);
   opacity: 0.32;
 }
+
+.cabinet-shelf-plants[data-positioned='true'] { display: block; inline-size: 100%; padding: 0; overflow: visible; }
+.cabinet-shelf-plants[data-positioned='true'] .cabinet-plant {
+  position: absolute;
+  inset-inline-start: clamp(1.35rem, var(--plant-position), calc(100% - 1.35rem));
+  inset-block-end: var(--space-1);
+  translate: -50% 0;
+  inline-size: min(24%, 5.5rem);
+}
+.cabinet-plant > span { border-block-end: 2px solid var(--plant-colour); }
+.cabinet-plant .cabinet-botanical { transform: scale(var(--plant-scale, 1)); transform-origin: bottom center; }

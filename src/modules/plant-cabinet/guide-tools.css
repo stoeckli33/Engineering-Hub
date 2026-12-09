@@ -1,0 +1,32 @@
+.guide-tool-stack { display: grid; align-content: start; gap: var(--space-3); min-inline-size: 0; }
+.guide-tools .guide-tool-stack > :is(p, dl, ul, ol) { margin: 0; }
+.guide-disclosure { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-medium); background: var(--color-surface); }
+.guide-disclosure > summary { min-block-size: var(--icon-button-size); align-content: center; font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+.guide-disclosure > summary > span { color: var(--color-text-secondary); font-size: 0.875rem; margin-inline-start: var(--space-2); font-weight: 500; }
+.guide-disclosure > :nth-child(2) { margin-block-start: var(--space-2); }
+.guide-disclosure [data-priority='high'] { color: var(--color-critical); }
+.guide-disclosure [data-priority='normal'] { color: var(--color-warning); }
+.guide-evidence { padding-inline-start: var(--space-5); }
+.guide-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.guide-symptoms { display: grid; gap: var(--space-1) var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.guide-symptoms label, .guide-inline-check { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--icon-button-size); cursor: pointer; }
+.guide-symptoms input, .guide-inline-check input { flex: 0 0 auto; inline-size: 1.1rem; block-size: 1.1rem; accent-color: var(--color-accent-border); }
+.guide-health-context { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: var(--space-3); }
+.guide-health-context dt { color: var(--color-text-secondary); font-size: 0.85rem; }
+.guide-health-context dd, .guide-diagnosis-steps dd { margin: 0; }
+.guide-assessments { display: grid; gap: var(--space-2); padding-inline-start: var(--space-5); }
+.guide-diagnosis-steps { display: grid; gap: var(--space-2); }
+.guide-diagnosis-steps dt { font-weight: 650; }
+
+.guide-mix-chart { display: flex; min-block-size: var(--space-6); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-small); }
+.guide-mix-chart span { flex-basis: 0; }
+.guide-colour-dot { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--space-2); border: 1px solid var(--color-border-strong); border-radius: 50%; }
+
+.guide-task-list { list-style: none; margin-block-end: 0; padding-inline-start: 0; }
+.guide-task { min-inline-size: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-3); }
+.guide-task + .guide-task { border-block-start: 1px solid var(--color-border); }
+.guide-task-title { flex: 1 1 15rem; }
+.guide-task :is(h4, p) { margin: 0; }
+.guide-task-edit { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-small); background: var(--color-background); }
+.guide-task-edit p { grid-column: 1 / -1; }

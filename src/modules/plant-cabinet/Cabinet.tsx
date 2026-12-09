@@ -1,7 +1,9 @@
-import { useId, useState, type CSSProperties, type DragEvent } from 'react';
+import { useId, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
 import { SHELF_IDS, SHELF_WIDTH_CM, type CabinetData, type ShelfId, type SpeciesId, type Stage } from './model';
-import { LAMP_NAME, PLANT_SIZES, PROFILES, SHELF_LABELS } from './profiles';
+import { getPlantProfile, LAMP_NAME, PLANT_SIZES, SHELF_LABELS } from './profiles';
+import { plantPosition, totalPlantHeight } from './cabinetLighting';
+import { plantColour } from './placement';
 import './cabinet-visual.css';
 
 const monsteraHeart = 'M50 98C27 88 8 68 8 45C6 23 21 8 39 7C43 7 47 10 50 14C52 9 60 4 66 4C86 3 96 22 93 43C91 65 74 86 50 98Z';
@@ -38,7 +40,7 @@ const dimensions = new Intl.NumberFormat('de-CH', { maximumFractionDigits: 2 });
 export function PlantIllustration({ species, stage }: { species: SpeciesId; stage: Stage }) {
   const id = useId();
   const scale = stageIndex[stage];
-  const { habit, palette, pattern, vein, stem } = PROFILES[species].art;
+  const { habit, palette, pattern, vein, stem } = getPlantProfile(species).art;
   const upright = habit === 'arrow' || habit === 'velvet' || habit === 'rosette';
   const trailing = habit === 'vine' || habit === 'adansonii';
   const sourceLeaves = (upright ? alocasiaLeaves : trailing ? pothosLeaves : monsteraLeaves)[scale];
@@ -100,12 +102,25 @@ interface CabinetProps {
   data: CabinetData;
   selectedId?: string;
   onSelect: (id: string) => void;
-  onMove: (id: string, shelf: ShelfId, beforeId?: string) => void;
+  onMove: (id: string, shelf: ShelfId, position?: number) => void;
 }
 
 export function Cabinet({ data, selectedId, onSelect, onMove }: CabinetProps) {
   const [dragging, setDragging] = useState<string>();
   const [dropShelf, setDropShelf] = useState<ShelfId>();
+  const pointer = useRef<{ id: string; x: number; y: number; moved: boolean }>(null);
+  const suppressClick = useRef(false);
+
+  function targetShelf(x: number, y: number) {
+    return document.elementFromPoint(x, y)?.closest<HTMLElement>('.cabinet-shelf');
+  }
+
+  function dropAt(id: string, shelf: HTMLElement | undefined | null, clientX: number) {
+    const scene = shelf?.querySelector('.cabinet-shelf-scene')?.getBoundingClientRect();
+    const level = SHELF_IDS.find((id) => id === shelf?.dataset.shelf);
+    if (scene && scene.width > 0 && level) onMove(id, level, Math.max(0, Math.min(1, (clientX - scene.left) / scene.width)));
+    endDrag();
+  }
 
   function endDrag() {
     setDragging(undefined);
@@ -141,36 +156,49 @@ export function Cabinet({ data, selectedId, onSelect, onMove }: CabinetProps) {
         onDrop={(event) => {
           if (!dragging) return;
           event.preventDefault();
-          const neighbours = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-plant-id]')]
-            .filter((button) => button.dataset.plantId !== dragging);
-          const before = neighbours.find((button) => {
-            const box = button.getBoundingClientRect();
-            return event.clientY < box.top || (event.clientY <= box.bottom && event.clientX < box.left + box.width / 2);
-          });
-          onMove(dragging, shelf, before?.dataset.plantId);
-          endDrag();
+          dropAt(dragging, event.currentTarget, event.clientX);
         }}>
         <div className="cabinet-shelf-heading">
           <span className="cabinet-shelf-name">{SHELF_LABELS[shelf]}</span>
           <span className="cabinet-shelf-meta"><span className="visually-hidden">Breite × Höhe </span>{SHELF_WIDTH_CM} × {dimensions.format(settings.heightCm)} cm <span aria-hidden="true">·</span> {plants.length} {plants.length === 1 ? 'Pflanze' : 'Pflanzen'}</span>
         </div>
         <div className="cabinet-shelf-scene">
-          {shelf === 'top' && (() => {
-            const fixture = data.lamps['lamp-1'];
+          {Object.entries(data.lamps).filter(([, lamp]) => lamp.shelf === shelf).map(([id, fixture]) => {
             const height = dimensions.format(fixture.heightCm);
-            return <span role="img" className="cabinet-led" data-lamp="lamp-1" aria-label={`${LAMP_NAME}, Unterkante ${height} cm`}
-              title={`${LAMP_NAME} · ${height} cm`} style={{ insetBlockEnd: `${fixture.heightCm / settings.heightCm * 100}%` }} />;
-          })()}
-          <div className="cabinet-shelf-plants" style={{ '--plant-count': Math.max(1, plants.length) } as CSSProperties}>
+            return <span key={id} role="img" className="cabinet-led" data-lamp={id} aria-label={`${LAMP_NAME}, Unterkante ${height} cm`}
+              title={`${LAMP_NAME} · ${height} cm`} style={{ insetBlockEnd: `${fixture.heightCm / settings.heightCm * 100}%`,
+                insetInlineStart: `${Math.max(0, (fixture.position ?? 0.5) * 100 - 29)}%`, insetInlineEnd: `${Math.max(0, 71 - (fixture.position ?? 0.5) * 100)}%` }} />;
+          })}
+          <div className="cabinet-shelf-plants" data-positioned={plants.some(({ position }) => position !== undefined)} style={{ '--plant-count': Math.max(1, plants.length) } as CSSProperties}>
             {plants.map((plant) => {
-              const profile = PROFILES[plant.species];
+              const profile = getPlantProfile(plant.species);
               const size = PLANT_SIZES[plant.stage].label;
               const title = plant.name || profile.shortName;
               const number = data.plants.filter(({ species, stage }) => species === plant.species && stage === plant.stage).indexOf(plant) + 1;
               const label = `${plant.name ? `${title}, ${profile.name}` : `${profile.name} ${number}`}, ${size}`;
               return <Button key={plant.id} variant="secondary" className="cabinet-plant" data-plant-id={plant.id}
                 aria-label={label} aria-pressed={plant.id === selectedId} title={label} draggable
-                onDragStart={(event) => startDrag(event, plant.id)} onDragEnd={endDrag} onClick={() => onSelect(plant.id)}>
+                style={{ '--plant-colour': plantColour(plant.species), '--plant-position': `${plantPosition(data, plant) * 100}%`,
+                  '--plant-scale': Math.min(1, Math.max(0.4, (totalPlantHeight(plant) ?? PLANT_SIZES[plant.stage].heightCm) / settings.heightCm + 0.25)) } as CSSProperties}
+                onDragStart={(event) => startDrag(event, plant.id)} onDragEnd={endDrag}
+                onPointerDown={(event) => {
+                  suppressClick.current = false;
+                  if (event.pointerType === 'mouse') return;
+                  pointer.current = { id: plant.id, x: event.clientX, y: event.clientY, moved: false };
+                }} onPointerMove={(event) => {
+                  const active = pointer.current;
+                  if (active?.id !== plant.id) return;
+                  if (!active.moved && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 10) return;
+                  if (!active.moved) event.currentTarget.setPointerCapture(event.pointerId);
+                  active.moved = true;
+                  setDragging(plant.id);
+                  setDropShelf(SHELF_IDS.find((level) => level === targetShelf(event.clientX, event.clientY)?.dataset.shelf));
+                }} onPointerUp={(event) => {
+                  const active = pointer.current;
+                  pointer.current = null;
+                  if (active?.moved) { suppressClick.current = true; dropAt(active.id, targetShelf(event.clientX, event.clientY), event.clientX); }
+                }} onPointerCancel={() => { pointer.current = null; endDrag(); }}
+                onClick={() => { if (!suppressClick.current) onSelect(plant.id); suppressClick.current = false; }}>
                 <PlantIllustration species={plant.species} stage={plant.stage} />
                 <span>{title}</span>
               </Button>;

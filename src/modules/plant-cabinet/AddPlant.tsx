@@ -1,65 +1,83 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
-import { InputField, SelectField } from '../../components/FormFields';
+import { InputField } from '../../components/FormFields';
 import { QuantityField } from '../../components/QuantityField';
 import { PlantIllustration } from './Cabinet';
-import { evaluatePlacement, SPECIES_IDS, STAGES, type CabinetData, type PlantDraft, type ShelfId } from './model';
-import { PLANT_SIZES, PROFILES, SHELF_LABELS } from './profiles';
+import { type CabinetData, type Plant, type PlantDraft } from './model';
+import { conditionLabels, placementOptions } from './placement';
+import { CatalogLookup } from './PlantDatabasePage';
+import { getPlantProfile, searchPlantProfiles, SHELF_LABELS } from './profiles';
 
 export function AddPlant({ data, onAdd, onClose }: {
   data: CabinetData;
-  onAdd: (draft: PlantDraft, shelf: ShelfId) => void;
+  onAdd: (draft: Plant) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<PlantDraft>({ species: 'monstera', stage: 'young' });
+  const dialog = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const title = useId();
+  const [query, setQuery] = useState('');
+  const [species, setSpecies] = useState<string>();
+  const [name, setName] = useState('');
+  const [height, setHeight] = useState<number>();
   const [attempted, setAttempted] = useState(false);
-  const invalidHeight = draft.heightCm !== undefined && (!Number.isFinite(draft.heightCm) || draft.heightCm <= 0);
-  const placement = evaluatePlacement(data, draft);
+  const [alternative, setAlternative] = useState(false);
+  const results = searchPlantProfiles(query).slice(0, 10);
+  const profile = species ? getPlantProfile(species) : undefined;
+  const draft: PlantDraft | undefined = species && height !== undefined && Number.isFinite(height) && height > 0
+    ? { species, name: name.trim() || undefined, heightCm: height, stage: height < 20 ? 'young' : height < 36 ? 'growing' : 'mature' } : undefined;
+  const options = draft ? placementOptions(data, { ...draft, id: '', shelf: 'top', measurements: [] }) : [];
+  const best = options.find(({ assessment }) => assessment.condition !== 'critical');
+  const selected = best ?? options[0];
 
-  function place(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAttempted(true);
-  }
+  useEffect(() => {
+    const panel = dialog.current;
+    if (panel && !panel.open) panel.showModal();
+    field.current?.focus();
+  }, []);
 
-  return <section className="tool-section cabinet-setup" id="cabinet-add" aria-labelledby="cabinet-add-title">
-    <h2 className="tool-section-title" id="cabinet-add-title">Pflanze hinzufügen</h2>
-    <form className="cabinet-stack" onSubmit={place}>
-      <div className="cabinet-add-layout">
+  function pick(id: string) { setSpecies(id); setAttempted(false); setAlternative(false); }
+
+  return <dialog ref={dialog} className="cabinet-add-sheet" id="cabinet-add" aria-labelledby={title}
+    onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <div className="cabinet-sheet-heading">
+      <h2 className="tool-section-title" id={title}>Pflanze hinzufügen</h2>
+      <Button variant="secondary" aria-label="Fenster schliessen" onClick={onClose}>×</Button>
+    </div>
+    <form className="cabinet-stack" onSubmit={(event) => {
+      event.preventDefault();
+      setAttempted(true);
+      if (!selected || (!best && !alternative)) return;
+      onAdd({ ...selected.plant, id: globalThis.crypto?.randomUUID?.() ?? `plant-${Date.now()}-${Math.random().toString(36).slice(2)}` });
+    }}>
+      <InputField ref={field} type="search" label="Pflanzennamen suchen" value={query} onChange={(event) => {
+        setQuery(event.currentTarget.value); setSpecies(undefined); setAttempted(false);
+      }} />
+      {results.length > 0 && <ul className="cabinet-pick-list" role="list" aria-label="Suchvorschläge">
+        {results.map((item) => <li key={item.id}><Button variant="secondary" aria-pressed={item.id === species} onClick={() => pick(item.id)}>
+          {item.name}<small>{item.scientificName}</small>
+        </Button></li>)}
+      </ul>}
+      {profile && <div className="cabinet-add-layout">
         <div className="cabinet-stack">
-          <div className="cabinet-fields">
-            <SelectField label="Pflanzenart" value={draft.species} onChange={(event) => setDraft({ ...draft, species: event.currentTarget.value as PlantDraft['species'] })}>
-              {SPECIES_IDS.map((species) => <option key={species} value={species}>{PROFILES[species].name}</option>)}
-            </SelectField>
-            <SelectField label="Grössenkategorie" value={draft.stage} onChange={(event) => setDraft({ ...draft, stage: event.currentTarget.value as PlantDraft['stage'] })}>
-              {STAGES.map((stage) => <option key={stage} value={stage}>{PLANT_SIZES[stage].label} · ca. {PLANT_SIZES[stage].heightCm} cm</option>)}
-            </SelectField>
-          </div>
-          <details className="cabinet-disclosure"><summary>Name und tatsächliche Höhe ergänzen</summary>
-            <div className="cabinet-fields">
-              <InputField label="Name" value={draft.name ?? ''} onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })} />
-              <QuantityField label="Höhe inklusive Topf" value={draft.heightCm} units={[{ label: 'cm', factor: 1 }]}
-                onValue={(heightCm) => setDraft({ ...draft, heightCm })} />
-            </div>
-          </details>
-          {invalidHeight && <p className="field-error" role="status">Die Höhe muss grösser als 0 cm sein.</p>}
+          <div><strong>{profile.name}</strong><p className="field-description">{profile.light} {profile.humidity}</p></div>
+          <QuantityField label="Pflanzenhöhe ab Fachboden inklusive Topf" value={height} units={[{ label: 'cm', factor: 1 }]}
+            onValue={(value) => { setHeight(value); setAlternative(false); }} />
+          <InputField label="Individuelle Bezeichnung (optional)" value={name} onChange={(event) => setName(event.currentTarget.value)} />
         </div>
-        <figure className="cabinet-add-preview" aria-label="Pflanzenvorschau">
-          <PlantIllustration species={draft.species} stage={draft.stage} />
-        </figure>
-      </div>
-      {attempted && !invalidHeight && <div className="cabinet-stack" aria-live="polite">
-        <p>{placement.kind === 'none' ? 'Die Pflanze ist für alle Fächer zu hoch.' : 'Wähle eine Etage für deine Pflanze.'}</p>
-        <ul className="cabinet-placement-list">
-          {placement.options.map(({ shelf, status, reason }) => <li key={shelf}>
-            <Button variant="secondary" disabled={status === 'unfit'} onClick={() => onAdd(draft, shelf)}>{SHELF_LABELS[shelf]} wählen</Button>
-            <span className="field-description">{reason}</span>
-          </li>)}
-        </ul>
+        <figure className="cabinet-add-preview" aria-label="Pflanzenvorschau"><PlantIllustration species={profile.id} stage={draft?.stage ?? 'young'} /></figure>
       </div>}
+      {draft && selected && <p className="field-description" role="status">Vorschlag · {SHELF_LABELS[selected.plant.shelf]} · {conditionLabels[selected.assessment.condition]}. {selected.assessment.reason}</p>}
+      {attempted && (!draft || !selected || !best) && <p className="field-error" role="alert">
+        {!draft ? 'Wähle eine Pflanze und gib eine Höhe über 0 cm ein.' : !selected ? 'Keine Etage bietet genügend Höhe und freie Stellfläche.' : 'Die beste freie Position wurde als kritisch bewertet. Prüfe die Bedingungen vor dem Platzieren.'}
+      </p>}
+      {draft && selected && !best && <label className="cabinet-check"><input type="checkbox" checked={alternative}
+        onChange={(event) => setAlternative(event.currentTarget.checked)} /> Vorgeschlagene Position bewusst verwenden</label>}
       <div className="cabinet-actions">
-        <Button type="submit">Pflanze platzieren</Button>
+        <Button type="submit">Hinzufügen</Button>
         <Button variant="secondary" onClick={onClose}>Abbrechen</Button>
       </div>
     </form>
-  </section>;
+    {query.trim() && results.length === 0 && !profile && <CatalogLookup query={query} onSaved={pick} />}
+  </dialog>;
 }

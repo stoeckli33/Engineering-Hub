@@ -13,3 +13,8 @@ createRoot(document.getElementById('root')!).render(
     </HashRouter>
   </StrictMode>,
 );
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const offlineWorker = new URL(`${import.meta.env.BASE_URL}service-worker.js`, document.baseURI);
+  window.addEventListener('load', () => { void navigator.serviceWorker.register(offlineWorker).catch(() => {}); });
+}

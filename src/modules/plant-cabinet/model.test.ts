@@ -89,7 +89,7 @@ describe('Vitrinendatei', () => {
     const data = createCabinet();
     const shelves = { top: { heightCm: top }, middle: { heightCm: middle }, bottom: { heightCm: bottom } };
     data.lamps['lamp-1'].heightCm = 32;
-    const legacy = { ...data, shelves };
+    const legacy = { ...data, shelves, lamps: { 'lamp-1': { shelf: 'top' as const, heightCm: 32 } } };
     const archived = recordLux(legacy, { ...young, shelf: 'middle' }, 4500);
     const restored = checkCabinet({ ...legacy, version: 1, plants: [archived] });
     expect(Object.values(restored.shelves)).toEqual(Array.from({ length: 3 }, () => ({ heightCm: 60 })));
@@ -138,7 +138,8 @@ describe('Vitrinendatei', () => {
     const oldSite = JSON.stringify([JSON.stringify(['middle', 32, [['lamp-2', 30]]]), 12]);
     const archived = { ...young, shelf: 'middle', notes: 'Altbestand', measurements: [{ siteKey: oldSite, lux: 3000 }] };
     const restored = checkCabinet({ ...data, lamps: { ...data.lamps, 'lamp-2': { shelf: 'middle', heightCm: 30 } }, plants: [archived] });
-    expect(Object.keys(restored.lamps)).toEqual(['lamp-1']);
+    expect(Object.keys(restored.lamps)).toEqual(['lamp-1', 'lamp-2']);
+    expect(restored.lamps['lamp-2']).toMatchObject({ shelf: 'middle', heightCm: 30 });
     expect(restored.plants[0]).toMatchObject(archived);
     expect(plantLight(restored, restored.plants[0]).lux).toBeUndefined();
   });

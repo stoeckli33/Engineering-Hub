@@ -1,8 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { registryRoutes, toolRegistry } from './toolRegistry';
+import { acceptsHomePin, homePinInput, readHomeAccess, writeHomeAccess } from './homeAccess';
+import { registryRoutes, toolRegistry, visibleRegistry } from './toolRegistry';
+import { createSearchIndex, searchTools } from './toolSearch';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function session() {
+  const values = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', { getItem: (key: string) => values.get(key), setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) });
+}
 
 function renderRoute(path: string) {
   return renderToStaticMarkup(
@@ -28,6 +37,8 @@ describe('tool registry', () => {
   });
 
   it('opens every registered address and marks it as current in the navigation', () => {
+    session();
+    writeHomeAccess(true);
     for (const { entry } of registryRoutes) {
       const markup = renderRoute(entry.path);
       const navClass = entry === toolRegistry ? 'site-navigation__home' : 'site-navigation__link';
@@ -42,10 +53,12 @@ describe('tool registry', () => {
 });
 
 describe('application routes', () => {
-  it('groups the dashboard from the registry and keeps the reset in its heading', () => {
+  it('shows public Technik and locked Home as separate dashboard cards', () => {
     const markup = renderRoute('/');
-    expect(markup).toMatch(/page-heading-action[^>]*>.*Standardreihenfolge wiederherstellen/);
-    expect(markup).toMatch(/dashboard-heading">Technik<.*Datenanalyse<.*dashboard-home-heading">Home<.*Pflanzen-Guide</);
+    const main = markup.split('<main')[1];
+    expect(main).toMatch(/href="\/technik".*Technik.*href="\/home".*Home/);
+    expect(markup).not.toContain('Pflanzen-Guide');
+    expect(renderRoute('/technik').split('<main')[1]).toContain('Datenanalyse');
   });
   it('shows a nested overview and links to the registered tools', () => {
     const markup = renderRoute('/pumpentechnik/pumpenauswahl');
@@ -63,13 +76,28 @@ describe('application routes', () => {
     expect(markup).toContain('Eingaben für Förderstrom und Förderhöhe');
   });
 
-  it('opens the three cabinet shelves from the plant guide and the direct route', () => {
-    for (const path of ['/plant-guide', '/plant-guide/meine-vitrine']) {
+  it('protects deep links and removes private plant entries from global search until unlocked', () => {
+    session();
+    for (const path of ['/home', '/plant-guide', '/plant-guide/meine-vitrine', '/plant-guide/pflegekalender']) {
       const markup = renderRoute(path);
-      expect(markup).toContain('<h1 class="page-title">Meine Vitrine</h1>');
-      expect(markup.match(/data-shelf="(?:top|middle|bottom)"/g)).toHaveLength(3);
-      expect(markup).toContain('href="/plant-guide/pflanzenbeleuchtung"');
+      expect(markup).toContain('type="password" inputMode="numeric"');
+      expect(markup).not.toContain('data-shelf=');
+      expect(markup).not.toContain('Pflanzen-Guide');
     }
+    expect(searchTools(createSearchIndex(visibleRegistry(false)), 'Monstera')).toEqual([]);
+    expect(homePinInput('4a13-3')).toBe('4133');
+    expect(acceptsHomePin('0000')).toBe(false);
+    expect(acceptsHomePin('4133')).toBe(true);
+    writeHomeAccess(true);
+    expect(readHomeAccess()).toBe(true);
+    expect(renderRoute('/plant-guide')).toContain('Pflanzendatenbank');
+    const cabinet = renderRoute('/plant-guide/meine-vitrine');
+    expect(cabinet).toContain('<h1 class="page-title">Meine Pflanzenvitrine</h1>');
+    expect(cabinet.match(/data-shelf="(?:top|middle|bottom)"/g)).toHaveLength(3);
+    expect(searchTools(createSearchIndex(visibleRegistry(true)), 'Monstera')).not.toEqual([]);
+    writeHomeAccess(false);
+    expect(readHomeAccess()).toBe(false);
+    expect(renderRoute('/plant-guide/meine-vitrine')).toContain('home-pin');
   });
 
   it('provides a way back to the overview on unknown paths', () => {

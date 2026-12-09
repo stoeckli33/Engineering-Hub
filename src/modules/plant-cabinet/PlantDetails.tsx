@@ -1,149 +1,79 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { type CSSProperties } from 'react';
 import { Button } from '../../components/Button';
 import { InputField, SelectField } from '../../components/FormFields';
-import { ResultCard } from '../../components/ToolContent';
-import { parseDecimal } from '../../lib/quantity';
-import { numberText } from './lightChartFormat';
-import { lightOperatingPoint } from './lightOperatingPoint';
-import { SHELF_IDS, placementIssue, plantLight, recordLux, type CabinetData, type Plant, type ShelfId } from './model';
+import { QuantityField } from '../../components/QuantityField';
+import { CalculationValues } from '../../components/CalculationTemplate';
+import { plantPosition, totalPlantHeight } from './cabinetLighting';
+import { PlantProfileFacts } from './PlantDatabasePage';
 import { PlantLightChart } from './PlantLightChart';
-import { LAMP_NAME, PLANT_SIZES, PROFILES, SHELF_LABELS } from './profiles';
-import './plant-details.css';
+import { lightOperatingPoint } from './lightOperatingPoint';
+import { numberText } from './lightChartFormat';
+import { placementIssue, recordLux, SHELF_IDS, type CabinetData, type Plant, type ShelfId } from './model';
+import { assessPlacement, conditionLabels, plantColour } from './placement';
+import { getPlantProfile, SHELF_LABELS } from './profiles';
 
-const luxLabels = { measured: 'gemessen', estimated: 'geschätzt', provisional: 'grob geschätzt', model: 'LED-Modell' };
+const cm = [{ label: 'cm', factor: 1 }];
+const lux = [{ label: 'lx', factor: 1 }];
 
-interface PlantDetailsProps {
-  data: CabinetData;
-  plant: Plant;
-  onUpdate: (plant: Plant) => void;
-  onMove: (id: string, shelf: ShelfId) => void;
-  onClose: () => void;
-  onRemove: () => void;
-}
-
-function ProfileNumberField({ label, value, description, onValue, validate }: {
-  label: string; value: number | undefined; description?: string;
-  onValue: (value: number | undefined) => void; validate: (value: number) => string | undefined;
+export function PlantDetails({ data, plant, onUpdate, onMove, onClose, onRemove }: {
+  data: CabinetData; plant: Plant; onUpdate: (plant: Plant) => void; onMove: (id: string, shelf: ShelfId, position?: number) => void;
+  onClose: () => void; onRemove: () => void;
 }) {
-  const [draft, setDraft] = useState<string>();
-  const [error, setError] = useState<string>();
-  const current = value === undefined ? '' : String(value);
+  const profile = getPlantProfile(plant.species);
+  const name = plant.name || profile.name;
+  const condition = assessPlacement(data, plant);
+  const light = condition.lighting;
+  const colour = plantColour(plant.species);
 
-  function issue(value: number | undefined) {
-    if (value === undefined) return;
-    return Number.isFinite(value) ? validate(value) : 'Gib eine gültige Zahl ein.';
-  }
-
-  return <InputField label={label} inputMode="decimal" description={description} value={draft ?? current} error={error}
-    onChange={(event) => {
-      const text = event.currentTarget.value;
-      setDraft(text);
-      setError(issue(parseDecimal(text)));
-    }}
-    onBlur={(event) => {
-      const text = event.currentTarget.value;
-      const parsed = parseDecimal(text);
-      const message = issue(parsed);
-      setError(message);
-      if (message) setDraft(text);
-      else {
-        setDraft(undefined);
-        if (text !== current) onValue(parsed);
-      }
-    }}
-    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />;
-}
-
-export function PlantDetails({ data, plant, onUpdate, onMove, onClose, onRemove }: PlantDetailsProps) {
-  const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const [confirmRemoval, setConfirmRemoval] = useState(false);
-  const profile = PROFILES[plant.species];
-  const name = plant.name?.trim() || profile.name;
-  const light = plantLight(data, plant);
-  const operatingPoint = lightOperatingPoint(data, plant, light);
-  const { distanceCm, distanceRangeCm, lux, source } = operatingPoint;
-
-  useEffect(() => {
-    heading.current?.scrollIntoView({ block: 'nearest' });
-    heading.current?.focus({ preventScroll: true });
-  }, [plant.id]);
-
-  const update = (change: Partial<Plant>) => onUpdate({ ...plant, ...change });
-
-  function handleKey(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    }
-  }
-
-  return <aside className="cabinet-plant-details" aria-labelledby={headingId} onKeyDown={handleKey}>
-    <div className="chart-panel cabinet-detail-primary">
-      <header className="cabinet-detail-heading">
-        <h2 ref={heading} tabIndex={-1} id={headingId}>{name}</h2>
-        <Button variant="secondary" className="cabinet-detail-back" onClick={onClose}>Zurück</Button>
-      </header>
-      <PlantLightChart name={name} light={light} operatingPoint={operatingPoint} />
-    </div>
-    <div className="cabinet-detail-right">
-      <section className="tool-section cabinet-care" aria-label="Eigenschaften der Pflanze">
-        <h3>Eigenschaften der Pflanze</h3>
-        <p className="field-description"><i>{profile.scientificName}</i> · {plant.variety || profile.difficulty}</p>
-        <dl>
-          <div><dt>Standort</dt><dd>{SHELF_LABELS[plant.shelf]}</dd></div>
-          <div><dt>Pflegegrad</dt><dd>{profile.difficulty}</dd></div>
-          <div><dt>Licht</dt><dd>{profile.light}</dd></div>
-          <div><dt>Giessen</dt><dd>{plant.watering || profile.watering}</dd></div>
-          <div><dt>Luftfeuchte</dt><dd>{plant.humidity || profile.humidity}</dd></div>
-        </dl>
-        <p className="field-description">{profile.tip}</p>
-        <p className="field-description"><a href={profile.source.url} target="_blank" rel="noreferrer">{profile.source.label}</a></p>
-        <div className="cabinet-detail-light">
-          <ResultCard label="Blattabstand zur LED oben" value={`${distanceRangeCm ? 'ca. ' : ''}${numberText(distanceCm)}`} unit="cm" />
-          <ResultCard label={`Lux am Blatt · ${luxLabels[source]}`} value={numberText(lux)} unit="Lux" />
+  return <section className="tool-section cabinet-stack" id="cabinet-plant-details" aria-label={name}>
+    <div className="cabinet-sheet-heading"><h2 className="tool-section-title"><span className="plant-swatch" style={{ '--plant-colour': colour } as CSSProperties} aria-hidden="true" />{name}</h2>
+      <Button variant="secondary" aria-label="Pflanzendetails schliessen" onClick={onClose}>×</Button></div>
+    <details className="cabinet-disclosure" open><summary>Pflanze bearbeiten</summary>
+      <div className="cabinet-fields">
+        <InputField label="Individuelle Bezeichnung" value={plant.name ?? ''} onChange={(event) => onUpdate({ ...plant, name: event.currentTarget.value })} />
+        <QuantityField label={plant.potHeightCm === undefined ? 'Pflanzenhöhe inklusive Topf' : 'Pflanzenhöhe ab Substrat'} value={plant.heightCm} units={cm}
+          description={plant.potHeightCm === undefined ? 'Vom Fachboden bis zum höchsten Blatt messen.' : `Topfhöhe ${numberText(plant.potHeightCm)} cm wird hinzugerechnet.`}
+          onValue={(heightCm) => onUpdate({ ...plant, heightCm })} />
+      </div>
+    </details>
+    <details className="cabinet-disclosure"><summary>Position ändern</summary>
+      <div className="cabinet-fields">
+        <SelectField label="Etage" value={plant.shelf} onChange={(event) => onMove(plant.id, event.currentTarget.value as ShelfId)}>
+          {SHELF_IDS.map((shelf) => <option key={shelf} value={shelf} disabled={Boolean(placementIssue(data, shelf, totalPlantHeight(plant)))}>{SHELF_LABELS[shelf]}</option>)}
+        </SelectField>
+        <div className="cabinet-actions" role="group" aria-label="Position im Fach">
+          <Button variant="secondary" onClick={() => onMove(plant.id, plant.shelf, plantPosition(data, plant) - 0.15)}>Nach links</Button>
+          <Button variant="secondary" onClick={() => onMove(plant.id, plant.shelf, plantPosition(data, plant) + 0.15)}>Nach rechts</Button>
         </div>
-      </section>
-      <details className="tool-section cabinet-disclosure cabinet-detail-profile">
-        <summary>Pflanze bearbeiten</summary>
-        <div className="input-section">
-          <InputField label="Name" value={plant.name ?? ''} maxLength={120} onChange={(event) => update({ name: event.currentTarget.value })} />
-          <SelectField label="Pflanzenart" value={plant.species} onChange={(event) => update({ species: event.currentTarget.value as Plant['species'] })}>
-            {Object.entries(PROFILES).map(([id, item]) => <option key={id} value={id}>{item.name}</option>)}
-          </SelectField>
-          <InputField label="Sorte" value={plant.variety ?? ''} maxLength={120} onChange={(event) => update({ variety: event.currentTarget.value })} />
-          <InputField label="Bewässerung" value={plant.watering ?? ''} maxLength={500} onChange={(event) => update({ watering: event.currentTarget.value })} />
-          <InputField label="Luftfeuchtigkeit" value={plant.humidity ?? ''} maxLength={500} onChange={(event) => update({ humidity: event.currentTarget.value })} />
-          <SelectField label="Grössenkategorie" value={plant.stage} onChange={(event) => update({ stage: event.currentTarget.value as Plant['stage'] })}>
-            {Object.entries(PLANT_SIZES).map(([id, size]) => <option key={id} value={id}>{size.label} · ca. {size.heightCm} cm</option>)}
-          </SelectField>
-          <SelectField label="Etage wechseln" value={plant.shelf} onChange={(event) => onMove(plant.id, event.currentTarget.value as ShelfId)}>
-            {SHELF_IDS.map((shelf) => {
-              const reason = shelf === plant.shelf ? undefined : placementIssue(data, shelf, plant.heightCm);
-              return <option key={shelf} value={shelf} disabled={Boolean(reason)}>{SHELF_LABELS[shelf]}{reason && ` · ${reason}`}</option>;
-            })}
-          </SelectField>
-          <ProfileNumberField key={`${plant.id}-height`} label="Höhe inklusive Topf [cm]" value={plant.heightCm}
-            description="Optional · präzisiert den Blattabstand"
-            validate={(value) => placementIssue(data, plant.shelf, value)}
-            onValue={(heightCm) => update({ heightCm })} />
-          <p className="cabinet-detail-lamp field-description">{LAMP_NAME} · Montage oben</p>
-          <ProfileNumberField key={`${plant.id}-${plant.shelf}-${plant.heightCm}-lux`} label="Gemessener Luxwert am Blatt" value={light.source === 'measured' ? light.lux : undefined}
-            description={plant.measurements.length > 0 && light.source !== 'measured' ? 'Die bisherigen Messwerte sind anderen Positionen zugeordnet.' : undefined}
-            validate={(value) => value < 0 ? 'Gib 0 Lux oder mehr ein.' : undefined}
-            onValue={(value) => onUpdate(recordLux(data, plant, value))} />
-        </div>
-        <div className="cabinet-stack cabinet-removal">
-          {confirmRemoval ? <>
-            <p role="status">«{name}» samt gespeicherten Angaben entfernen?</p>
-            <div className="cabinet-actions">
-              <Button variant="secondary" onClick={onRemove}>Endgültig entfernen</Button>
-              <Button variant="secondary" onClick={() => setConfirmRemoval(false)}>Abbrechen</Button>
-            </div>
-          </> : <div><Button variant="secondary" onClick={() => setConfirmRemoval(true)}>Pflanze entfernen</Button></div>}
-        </div>
-      </details>
-    </div>
-  </aside>;
+      </div>
+    </details>
+    <details className="cabinet-disclosure"><summary>Pflanzeneigenschaften</summary>
+      <PlantProfileFacts profile={profile} />
+      {plant.notes && <p className="field-description">Gespeicherte Notiz · {plant.notes}</p>}
+      {plant.watering && <p className="field-description">Bisherige Bewässerung · {plant.watering}</p>}
+      {plant.variety && <p className="field-description">Bisherige Sortenangabe · {plant.variety}</p>}
+      {plant.humidity && <p className="field-description">Bisherige Feuchteangabe · {plant.humidity}</p>}
+    </details>
+    <details className="cabinet-disclosure" open><summary>Zielwertdiagramm</summary>
+      <PlantLightChart name={name} light={light} operatingPoint={lightOperatingPoint(data, plant, light)} colour={colour} />
+    </details>
+    <details className="cabinet-disclosure" open><summary>Aktuelle Wachstumsbedingungen</summary>
+      <p data-plant-condition={condition.condition}><strong>{conditionLabels[condition.condition]}</strong>{condition.score !== undefined && ` · ${condition.score}/100`}</p>
+      <p className="field-description">{condition.reason} {condition.known < 5 && `${condition.known} von 5 Licht- und Klimakriterien sind auswertbar.`} {light.shadeEstimated && 'Mögliche Abschattung eingerechnet.'}</p>
+      <CalculationValues format={numberText} values={[
+        { label: 'PPFD', value: light.ppfd, unit: 'µmol/m²/s', primary: true },
+        { label: 'DLI', value: light.dli, unit: 'mol/m²/Tag', primary: true },
+        { label: 'Lampenabstand', value: light.distanceCm, unit: 'cm' },
+      ]} />
+      {light.ppfdSource && <p className="field-description">{light.ppfdSource === 'model' ? 'PPFD und DLI geschätzt · LED-Modell' : light.ppfdSource === 'calibration'
+        ? 'PPFD aus Lampenmessreihe · DLI berechnet' : 'PPFD grob aus Lux umgerechnet · DLI berechnet'}</p>}
+    </details>
+    <details className="cabinet-disclosure"><summary>Eigener Lichtmesswert</summary>
+      <QuantityField label="Beleuchtungsstärke am Blatt" value={light.source === 'measured' ? light.lux : undefined} units={lux}
+        description="Der Messwert gilt für die aktuelle Höhe und Position." onValue={(value) => onUpdate(recordLux(data, plant, value))} />
+    </details>
+    <details className="cabinet-disclosure"><summary>Aus der Vitrine entfernen</summary>
+      <Button variant="secondary" onClick={onRemove}>Exemplar entfernen</Button>
+    </details>
+  </section>;
 }

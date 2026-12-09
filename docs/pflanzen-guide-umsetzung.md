@@ -1,0 +1,31 @@
+# Pflanzen-Guide und Home-Bereich
+
+## Navigation und lokale Daten
+
+- Die Startseite zeigt die Bereiche Technik und Home als Karten. Die bisherigen Technik-Routen bleiben erreichbar. Der Home-PIN gilt in der aktuellen Browsersitzung und wird bei Direktlinks berücksichtigt. Der gesperrte Suchindex enthält lediglich den öffentlichen Einstieg zu Home. Die Sperre dient der Bedienung im gemeinsamen Browser und speichert persönliche Inhalte lokal. `toolRegistry.ts`, `App.tsx`, `HomeGate.tsx` und `homeAccess.ts` bilden den Einstieg.
+- Der Startkatalog enthält 51 recherchierte Pflanzenprofile, darunter die 13 bisherigen Kennungen. Online bestätigt GBIF wissenschaftliche Namen und Synonyme. Fachliche Pflegedaten für neue Funde lassen sich nach Prüfung als JSON importieren. Der Katalog und die Pflegehistorie verwenden IndexedDB. Die einzelne Vitrine bleibt im kompatiblen lokalen Format mit optionalen Feldern für Position, Klima, zweite Lampe und Messwerte. [Quellen, Abdeckung und Lizenzen](pflanzen-guide-quellen.md)
+- Der Produktions-Build stellt die Anwendung nach dem ersten Online-Aufruf auch offline bereit. `public/service-worker.js` speichert ausschliesslich die statische Anwendung unter ihrem Installationspfad. Für Online-Abfragen verwendet der Browser weiterhin den jeweiligen Provider.
+
+## Vitrine und Licht
+
+- `CabinetPage.tsx`, `AddPlant.tsx`, `PlantOverview.tsx` und `PlantDetails.tsx` verknüpfen Auswahl, Pflanzenübersicht, Anzeige und Bearbeitung. Die Gesamthöhe reicht vom Fachboden bis zum obersten Blatt. Wenn ein importiertes Exemplar eine separate Topfhöhe besitzt, wird diese addiert. Die SVG-Vitrine nutzt für bestehende Pflanzen ohne Position eine gleichmässige Anordnung. Neue und verschobene Exemplare speichern eine horizontale Position.
+- `placement.ts` prüft Fach- und Lampenhöhe sowie die freie Stellbreite. Die Standardannahme beträgt 12 cm je Exemplar und ist einstellbar. Die Eignung gewichtet PPFD mit 35 %, DLI mit 20 %, Beleuchtungsdauer mit 10 %, Temperatur mit 20 % und Luftfeuchtigkeit mit 15 %. Vorhandene Kriterien werden auf ihr gemeinsames Gewicht normiert. Fehlende Kriterien erscheinen separat. Geringe Luftzirkulation bei mindestens 75 % Luftfeuchtigkeit zieht fünf Punkte ab. Ein klar ausserhalb des Zielbereichs liegendes Kriterium kann die Position als kritisch einstufen. Die Optimierung vergleicht zwei auf Höhe und verfügbare geeignete Fächer gestützte Verteilungen. Sie ist eine Heuristik für das gesamte belegte Fachsystem. Anwenden und Rückgängig sind getrennte Aktionen.
+- `cabinetLighting.ts`, `lampLightEstimate.ts` und `model.ts` berechnen PPFD und DLI für beide Lampen unabhängig. Der Hersteller gibt für die 20-W-Cosmorrow COP2065 mit 24 V und 6500 K einen Mittelwert von 268 µmol/m²/s bei 15 cm über 60 × 40 cm an. Die Leuchtenlänge von 47 cm dient als geometrische Grundlage des Linienmodells für die 50-cm-Nennlänge. Unter 15 cm begrenzt dieses Modell die Schätzung auf den Wert am Referenzabstand. Horizontale Offsets, geschätzte Glastransmission von 88 % je Ebene und ein möglicher Schattenabschlag von 15 % gehen in modellierte Werte ein. Eigene Messwerte und interpolierte PPFD-Messreihen sind als solche gekennzeichnet. Pro Lampe wird `PPFD × Stunden × 3600 / 1 000 000` integriert. Die Summe ergibt die tägliche Lichtmenge. Für die momentane Intensität wird der Betrieb aller aktiven Lampen als gemeinsame Einschaltphase interpretiert. [Cosmorrow-Datenblatt](https://www.secretjardin.com/wp-content/uploads/2023/09/20230515-COP-BULBS-DATASHEET.pdf#page=2) · [Purdue Extension zur Lichtmenge](https://ag.purdue.edu/department/hla/extension/extension-publications-library/ext-pubs/ho-238-w.html)
+- `PlantLightChart.tsx` und `lightOperatingPoint.ts` bilden Zielintensitäten auf die Mess- oder Lampenkurve ab. Das Oval dient als Orientierung. Bei unzureichenden Anforderungen bleibt es ausgeblendet. Das Übersichtsdiagramm bietet Sortenfilter. Die Eignung wird unabhängig von der SVG-Darstellung berechnet.
+
+## Pflege, Berechnung und Sicherung
+
+- `PlantHealthPage.tsx` bewertet Symptome und bekannte Umgebungswerte mit zentralen Regeln. `SubstratePage.tsx` berechnet das Zylinder- oder Kegelstumpfvolumen und gibt die Mengen für die passende Richtmischung aus. `CareCalendarPage.tsx` plant Kontrollaufgaben und speichert Änderungen der Intervalle, Termine und Pflegehistorie lokal. Die fachlichen Quellen stehen in den jeweiligen Ansichten.
+- `ExportImportPage.tsx`, `plantBackup.ts`, `plantReport.ts` und `plantWorkbook.ts` stellen den Druckbericht, sieben XLSX-Tabellen und die versionierte JSON-Sicherung bereit. Die PDF-Datei wird über den Browser-Druckdialog erzeugt. Ein ersetzender Import verlangt eine Bestätigung und bietet vorher einen Sicherungsdownload. Importierte Katalogdaten gelangen entsprechend ihrer Freigabe in die Sicherung.
+
+## Ausgeführte Prüfungen
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Automatisierte Tests | 344 Vitest-Tests in 42 Dateien bestanden, einschliesslich der vorhandenen Techniktests. Neue Abdeckung für PIN, private Suche, Katalog, Lichtmodell, Platzierung, Gesundheit, Substrat, Pflege und Export. |
+| TypeScript und Build | `npm run typecheck` und `npm run build` bestanden. Vite meldet einen minifizierten JavaScript-Chunk von rund 811 kB. |
+| Chromium | Falscher und korrekter PIN, geschützte Direktlinks, mehrere Exemplare, Höhe ändern, Verschieben per Maus und Touch, Optimierung mit Vorschau und Rückgängig, Wiederladen gespeicherter Daten und Offline-Neustart unter einem Unterpfad geprüft. |
+| Weitere Unterseiten | Katalog-Import mit Wiederladen, fehlende Netzwerkverbindung, Gesundheitsvorschläge, Substratmischung, Pflegehistorie sowie bestätigtes Ersetzen über JSON im Browser geprüft. PDF und XLSX wurden als tatsächliche Dateien mit PyMuPDF und openpyxl geprüft. |
+| Darstellung | Dark Anthracite und Light Sand bei Desktop-, Tablet- und Smartphone-Breiten in Chromium. Die Touch-Geste wurde in der Browseremulation ausgeführt. |
+
+Lokale Ansichten für die Prüfung liegen unter `tmp/plant-cabinet-guide-dark-1440.png`, `tmp/plant-cabinet-guide-light-390.png` und `tmp/pflanzendatenbank-light-mobile.png`. Der geprüfte PDF-Druckbericht liegt unter `tmp/plant-guide-print-verification.pdf`.

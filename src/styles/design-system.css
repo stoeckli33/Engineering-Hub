@@ -351,6 +351,8 @@ button, input, select, textarea {
   gap: var(--space-2);
 }
 
+.site-header[data-home-unlocked='true'] .site-navigation { grid-auto-flow: column; }
+
 .site-panel {
   position: absolute;
   z-index: 2;
@@ -1004,3 +1006,5 @@ button, input, select, textarea {
     transform: none;
   }
 }
+.home-pin { max-inline-size: 24rem; }
+.home-pin .field-control { max-inline-size: 12rem; letter-spacing: 0.25em; }

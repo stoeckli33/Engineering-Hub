@@ -1,6 +1,6 @@
 import { PumpSizingPage } from '../modules/pump-sizing/PumpSizingPage';
 import { pumpEngineering } from '../modules/pump-engineering/registry';
-import { plantCabinet } from '../modules/plant-cabinet/registry';
+import { plantGuideTools } from '../modules/plant-cabinet/registry';
 import { pressureVessels } from '../modules/pressure-vessels/registry';
 import type { CategoryEntry, RegistryEntry } from './toolRegistryTypes';
 
@@ -11,15 +11,15 @@ export const toolRegistry: CategoryEntry = {
   description: 'Technische Anwendungen und Datenanalysen im Browser.',
   icon: '∿',
   path: '/',
-  overviewGroups: [
-    { id: 'dashboard', title: 'Technik', entryIds: ['pumps', 'mechanical', 'file-analysis', 'visualization'] },
-    { id: 'dashboard-home', title: 'Home', entryIds: ['plant-guide'] },
-  ],
   children: [
+  {
+    kind: 'category', id: 'tech', title: 'Technik', category: 'dashboard', path: '/technik', icon: '⚙︎',
+    description: 'Berechnungen, technische Grundlagen und Datenanalyse.',
+    children: [
     {
       kind: 'category',
       id: 'pumps',
-      category: 'dashboard',
+      category: 'tech',
       title: 'Verfahrenstechnik',
       description: 'Fluidmechanik · Pumpenauswahl',
       icon: '≈',
@@ -64,32 +64,8 @@ export const toolRegistry: CategoryEntry = {
     },
     {
       kind: 'category',
-      id: 'plant-guide',
-      category: 'dashboard',
-      title: 'Pflanzen-Guide',
-      description: 'Pflanzenvitrinen einrichten und die Beleuchtung planen.',
-      icon: '♧',
-      path: '/plant-guide',
-      synonyms: ['Plant Guide'],
-      defaultChildId: plantCabinet.id,
-      children: [
-        plantCabinet,
-        {
-          kind: 'tool',
-          id: 'plant-lighting',
-          category: 'plant-guide',
-          title: 'Pflanzenbeleuchtung',
-          description: 'Die Beleuchtung einer Pflanzenvitrine dimensionieren.',
-          icon: '☼',
-          path: '/plant-guide/pflanzenbeleuchtung',
-          status: 'planned',
-        },
-      ],
-    },
-    {
-      kind: 'category',
       id: 'mechanical',
-      category: 'dashboard',
+      category: 'tech',
       title: 'Maschinenbau',
       description: 'Technische Berechnungen für den Maschinenbau.',
       icon: '⚙\uFE0E',
@@ -99,7 +75,7 @@ export const toolRegistry: CategoryEntry = {
     {
       kind: 'category',
       id: 'file-analysis',
-      category: 'dashboard',
+      category: 'tech',
       title: 'Datenanalyse',
       synonyms: ['Dateianalyse'],
       description: 'Inhalte lokal ausgewählter Dateien untersuchen.',
@@ -131,7 +107,7 @@ export const toolRegistry: CategoryEntry = {
     {
       kind: 'category',
       id: 'visualization',
-      category: 'dashboard',
+      category: 'tech',
       title: 'Datenvisualisierung',
       description: 'Mess- und Berechnungsdaten in Diagrammen vergleichen.',
       icon: '▥',
@@ -140,7 +116,27 @@ export const toolRegistry: CategoryEntry = {
       children: [],
     },
   ],
+  },
+  {
+    kind: 'category', id: 'home', title: 'Home', category: 'dashboard', path: '/home', icon: '⌂',
+    description: 'Persönliche Anwendungen.',
+    children: [{
+      kind: 'category', id: 'plant-guide', category: 'home', title: 'Pflanzen-Guide', icon: '♧', path: '/plant-guide',
+      description: 'Pflanzenvitrine, Pflanzenwissen und Pflege.', synonyms: ['Plant Guide'],
+      children: [...plantGuideTools, {
+        kind: 'tool', id: 'plant-lighting', category: 'plant-guide', title: 'Pflanzenbeleuchtung',
+        description: 'Die Beleuchtung einer Pflanzenvitrine dimensionieren.', icon: '☼', path: '/plant-guide/pflanzenbeleuchtung', status: 'planned',
+      }],
+    }],
+  },
+  ],
 };
+
+export function visibleRegistry(homeUnlocked: boolean): CategoryEntry {
+  if (homeUnlocked) return toolRegistry;
+  return { ...toolRegistry, children: toolRegistry.children.map((entry) => entry.kind === 'category' && entry.id === 'home'
+    ? { ...entry, children: [], icon: '🔒︎', description: 'Persönliche Anwendungen mit PIN öffnen.' } : entry) };
+}
 
 interface RegistryRoute {
   entry: RegistryEntry;

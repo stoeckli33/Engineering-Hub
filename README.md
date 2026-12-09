@@ -18,7 +18,7 @@ Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bün
 | Bereich | Geplanter Einsatz |
 | --- | --- |
 | Pumpentechnik | Hydraulische Anlagenberechnung, Pumpenauslegung und Kennlinienvergleich |
-| Plant Guide | Beleuchtungsberechnungen für Pflanzenvitrinen |
+| Home · Pflanzen-Guide | Pflanzenvitrine, Artenkatalog, Pflege, Substratberechnung und Datensicherung |
 | Maschinenbau | Technische Berechnungen für Anwendungen im Maschinenbau |
 | Dateianalyse | Auswertung von PDF-, Excel- und weiteren Dateien |
 | Datenvisualisierung | Interaktive Diagramme und Datenvergleiche |
@@ -32,8 +32,8 @@ Die Plattform soll wiederkehrende Berechnungen und Datenanalysen im Browser bün
 | Navigation | React Router mit Hash-Routing | Eingerichtet |
 | Automatisierte Tests | Vitest | Eingerichtet |
 | Interaktive Diagramme | Plotly.js | Geplant |
-| Lokale Datenspeicherung | IndexedDB | Geplant |
-| Offline-Nutzung | Progressive Web App (PWA) | Geplant |
+| Lokale Datenspeicherung | IndexedDB und Browser-Speicher | Für den Pflanzen-Guide verfügbar |
+| Offline-Nutzung | Service Worker für den Produktions-Build | Nach einem Online-Aufruf verfügbar |
 | Veröffentlichung | GitHub Pages | Geplant |
 
 ## Architektur
@@ -82,11 +82,11 @@ Verwende Node.js 22 ab Version 22.12 oder Node.js 24 und neuer. Installiere die 
 
 ## Offline-Funktionalität
 
-Ein Service Worker soll die Anwendungsdateien beim Online-Aufruf zwischenspeichern. Danach sollen ausgewählte Module mit den lokal verfügbaren Dateien und Daten offline nutzbar sein. Die Offline-Funktionalität ist geplant.
+Der Produktions-Build lädt seine statischen Dateien beim ersten Online-Aufruf in den Browser-Cache. Anschliessend lassen sich der Pflanzen-Guide und die lokal verfügbaren Rechner auch offline neu öffnen. Die Online-Pflanzensuche braucht eine Internetverbindung. Der Entwicklungsserver registriert keinen Service Worker.
 
 ## Lokale Datenspeicherung
 
-IndexedDB soll Eingaben, Einstellungen und ausgewählte Ergebnisse im jeweiligen Browserprofil speichern. Eine geräteübergreifende Synchronisierung ist derzeit nicht vorgesehen. Browserdaten können durch das Löschen von Websitedaten verloren gehen.
+Der Pflanzen-Guide speichert den erweiterten Katalog und die Pflegehistorie in IndexedDB. Die einzelne Vitrine und ihre Einstellungen bleiben im bisherigen lokalen Speicherformat mit erweiterten Feldern. Für einen Gerätewechsel steht eine JSON-Sicherung zur Verfügung. Die Home-Freischaltung gilt pro Browsersitzung. [Umsetzung und Prüfungen](docs/pflanzen-guide-umsetzung.md) · [Quellen](docs/pflanzen-guide-quellen.md)
 
 ## Geplante Veröffentlichung über GitHub Pages
 
